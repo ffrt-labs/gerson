@@ -16,6 +16,9 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     testTimeout: 30_000,
+    // e2e/ holds Playwright specs (`pnpm e2e`); *.spec.ts would otherwise
+    // match vitest's default include.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
     projects: [
       {
         extends: true,
@@ -34,7 +37,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'default',
-          exclude: [...configDefaults.exclude, ...REAL_CODEC_TEST_FILES],
+          exclude: [...configDefaults.exclude, 'e2e/**', ...REAL_CODEC_TEST_FILES],
         },
       },
     ],
