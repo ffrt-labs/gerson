@@ -50,3 +50,42 @@ jobs:
       - run: npx wrangler deploy --dry-run
         env:
           WRANGLER_SEND_METRICS: 'false'
+
+  e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: app/.node-version
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # Chromium plus its system libraries, at the version @playwright/test pins.
+      - run: pnpm exec playwright install --with-deps chromium
+
+      - run: make e2e
+        working-directory: .
+
+      # The HTML report embeds the traces kept for failed tests
+      # (trace: retain-on-failure); test-results/ holds the raw trace zips.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            app/playwright-report/
+            app/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
