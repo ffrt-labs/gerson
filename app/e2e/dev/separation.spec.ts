@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { MODEL_FILENAME } from '../../src/separation/modelFile.ts';
 
 // Separation end to end (#104): add the committed 3 s fixture clip in the
 // Library, consent to the model download, let the real demucs WASM worker
@@ -9,7 +10,7 @@ import { expect, test } from '@playwright/test';
 // The ~80 MB model is gitignored. Without it at public/model/ this skips; CI
 // downloads it, checks its SHA-256 and caches it (see the e2e job).
 
-const MODEL_PATH = fileURLToPath(new URL('../../public/model/ggml-model-htdemucs-4s-f16.bin', import.meta.url));
+const MODEL_PATH = fileURLToPath(new URL(`../../public/model/${MODEL_FILENAME}`, import.meta.url));
 const CLIP_PATH = fileURLToPath(new URL('../../public/fixtures/clip.wav', import.meta.url));
 
 // -80 dBFS. The stems are 16-bit FLAC, so a silent one decodes to exact zeros.
@@ -18,7 +19,7 @@ const SILENCE_RMS = 1e-4;
 // File-level, so it skips before a browser is launched.
 test.skip(
   !existsSync(MODEL_PATH),
-  'Separation model absent: put ggml-model-htdemucs-4s-f16.bin in app/public/model/ (see scripts/check-model.mjs)',
+  `Separation model absent: put ${MODEL_FILENAME} in app/public/model/ (see scripts/check-model.mjs)`,
 );
 
 test('separating the fixture clip yields four non-silent stems', async ({ page }) => {
