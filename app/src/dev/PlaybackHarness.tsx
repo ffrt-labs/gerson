@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LoopRegion, Role } from '../domain/types.ts';
+import type { Role } from '../domain/types.ts';
 import { createTransport, type StemBuffers, type Transport } from '../playback/transport.ts';
 import { createPlaybackContext } from '../playback/context.ts';
 import { resolveStemSource, stemUrl, toStereo, type StemSource } from './stemSource.ts';
 import { installRmsProbe } from './rmsProbe.ts';
 import { HARNESS_HANDLE_KEY, type PlaybackHarnessHandle } from './harnessHandle.ts';
+import { parseTempo, TEMPO_MAX, TEMPO_MIN } from './harnessInputs.ts';
 
 // Dev-only route for issue #23: exercises the four-stretcher transport
 // wrapper against the fixture stems, with no storage layer and no Song
@@ -46,20 +47,44 @@ async function fetchStem(source: StemSource, role: Role): Promise<StemBuffers> {
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 
+interface NumberFieldProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  step?: number;
+  min?: number;
+  max?: number;
+  width?: string;
+}
+
+/** A labelled number input for the harness's control rows. */
+function NumberField({ label, value, onChange, step, min, max, width = '4rem' }: NumberFieldProps) {
+  return (
+    <label>
+      {label}:{' '}
+      <input
+        type="number"
+        step={step}
+        min={min}
+        max={max}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        style={{ width }}
+      />
+    </label>
+  );
+}
+
 export function PlaybackHarness() {
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<StemSource | null>(null);
   const [playing, setPlaying] = useState(false);
   const [seekInput, setSeekInput] = useState('0');
-  const [rateInput, setRateInput] = useState('1');
+  const [tempoInput, setTempoInput] = useState('1');
   const [loopStartInput, setLoopStartInput] = useState('0');
   const [loopEndInput, setLoopEndInput] = useState('1');
   const transportRef = useRef<Transport | null>(null);
-  // What the harness last sent to the transport, which has no getters for
-  // rate or loop; read by the e2e handle below.
-  const rateRef = useRef(1);
-  const loopRef = useRef<LoopRegion | null>(null);
 
   // Drop the e2e handle when leaving the page.
   useEffect(() => () => {
@@ -91,8 +116,6 @@ export function PlaybackHarness() {
       const handle: PlaybackHarnessHandle = {
         snapshot: () => ({
           playing: transport.isPlaying(),
-          rate: rateRef.current,
-          loop: loopRef.current && { ...loopRef.current },
           position: transport.getPosition(audioContext.currentTime),
           contextTime: audioContext.currentTime,
           contextState: audioContext.state,
@@ -122,23 +145,21 @@ export function PlaybackHarness() {
     if (Number.isFinite(seconds)) transportRef.current?.seek(seconds);
   }, [seekInput]);
 
-  const applyRate = useCallback(() => {
-    const rate = Number(rateInput);
-    if (!Number.isFinite(rate) || rate <= 0) return;
-    rateRef.current = rate;
-    transportRef.current?.setRate(rate);
-  }, [rateInput]);
+  const applyTempo = useCallback(() => {
+    const tempo = parseTempo(tempoInput);
+    if (tempo === null) return;
+    setTempoInput(String(tempo));
+    transportRef.current?.setRate(tempo);
+  }, [tempoInput]);
 
   const applyLoop = useCallback(() => {
     const startSec = Number(loopStartInput);
     const endSec = Number(loopEndInput);
     if (!Number.isFinite(startSec) || !Number.isFinite(endSec) || endSec <= startSec) return;
-    loopRef.current = { startSec, endSec };
-    transportRef.current?.setLoop(loopRef.current);
+    transportRef.current?.setLoop({ startSec, endSec });
   }, [loopStartInput, loopEndInput]);
 
   const clearLoop = useCallback(() => {
-    loopRef.current = null;
     transportRef.current?.setLoop(null);
   }, []);
 
@@ -160,58 +181,30 @@ export function PlaybackHarness() {
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '1rem' }}>
           <button onClick={play} disabled={playing}>Play</button>
           <button onClick={pause} disabled={!playing}>Pause</button>
-          <label>
-            Seek to (s):{' '}
-            <input
-              type="number"
-              value={seekInput}
-              onChange={e => setSeekInput(e.target.value)}
-              style={{ width: '5rem' }}
-            />
-          </label>
+          <NumberField label="Seek to (s)" value={seekInput} onChange={setSeekInput} width="5rem" />
           <button onClick={seek}>Seek</button>
         </div>
       )}
 
       {status === 'ready' && (
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '1rem' }}>
-          <label>
-            Tempo (×):{' '}
-            <input
-              type="number"
-              step="0.05"
-              min="0.25"
-              value={rateInput}
-              onChange={e => setRateInput(e.target.value)}
-              style={{ width: '5rem' }}
-            />
-          </label>
-          <button onClick={applyRate}>Set tempo</button>
+          <NumberField
+            label="Tempo (×)"
+            value={tempoInput}
+            onChange={setTempoInput}
+            step={0.05}
+            min={TEMPO_MIN}
+            max={TEMPO_MAX}
+            width="5rem"
+          />
+          <button onClick={applyTempo}>Set tempo</button>
         </div>
       )}
 
       {status === 'ready' && (
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '1rem' }}>
-          <label>
-            Loop start (s):{' '}
-            <input
-              type="number"
-              step="0.1"
-              value={loopStartInput}
-              onChange={e => setLoopStartInput(e.target.value)}
-              style={{ width: '4rem' }}
-            />
-          </label>
-          <label>
-            Loop end (s):{' '}
-            <input
-              type="number"
-              step="0.1"
-              value={loopEndInput}
-              onChange={e => setLoopEndInput(e.target.value)}
-              style={{ width: '4rem' }}
-            />
-          </label>
+          <NumberField label="Loop start (s)" value={loopStartInput} onChange={setLoopStartInput} step={0.1} />
+          <NumberField label="Loop end (s)" value={loopEndInput} onChange={setLoopEndInput} step={0.1} />
           <button onClick={applyLoop}>Set loop</button>
           <button onClick={clearLoop}>Clear loop</button>
         </div>

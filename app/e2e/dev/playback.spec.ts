@@ -4,6 +4,7 @@ import {
   type HarnessSnapshot,
   type PlaybackHarnessHandle,
 } from '../../src/dev/harnessHandle.ts';
+import { STEM_SECONDS } from '../../src/dev/fixtures.ts';
 
 // /dev/playback against the committed 1.5 s fixture stems (#100). Every
 // fixture stem holds a tone for its whole length, so the output is audible
@@ -12,7 +13,6 @@ import {
 // apart. State comes from the dev-only handle the harness puts on
 // globalThis (src/dev/harnessHandle.ts), not from DOM text.
 
-const STEM_SECONDS = 1.5;
 // The fixtures peak around 0.3 to 0.5 per stem; anything this loud is sound.
 const AUDIBLE = 0.01;
 // Pause lets the stretchers' last block drain; well below any fixture tone.
@@ -73,7 +73,6 @@ test('Tempo 0.5 plays the stems at half speed', async ({ page }) => {
 
   await page.getByLabel('Tempo').fill('0.5');
   await page.getByRole('button', { name: 'Set tempo' }).click();
-  expect((await h.snapshot()).rate).toBe(0.5);
 
   await page.getByRole('button', { name: 'Play' }).click();
   const start = await h.snapshot();
@@ -82,9 +81,10 @@ test('Tempo 0.5 plays the stems at half speed', async ({ page }) => {
   // 0.5x the transport is a second into them and still sounding.
   await waitForContextTime(h, start.contextTime, 2);
   const later = await h.snapshot();
-  const speed = (later.position - start.position) / (later.contextTime - start.contextTime);
-  expect(speed).toBeGreaterThan(0.4);
-  expect(speed).toBeLessThan(0.6);
+  // Seconds of input per second of output: the Tempo the transport plays at.
+  const tempo = (later.position - start.position) / (later.contextTime - start.contextTime);
+  expect(tempo).toBeGreaterThan(0.4);
+  expect(tempo).toBeLessThan(0.6);
   expect(later.position).toBeLessThan(STEM_SECONDS);
   expect(await h.rms()).toBeGreaterThan(AUDIBLE);
 });
@@ -95,7 +95,6 @@ test('A loop region keeps playback inside it', async ({ page }) => {
   await page.getByLabel('Loop start').fill('0.2');
   await page.getByLabel('Loop end').fill('0.8');
   await page.getByRole('button', { name: 'Set loop' }).click();
-  expect((await h.snapshot()).loop).toEqual({ startSec: 0.2, endSec: 0.8 });
 
   await page.getByRole('button', { name: 'Play' }).click();
   const start = await h.snapshot();
