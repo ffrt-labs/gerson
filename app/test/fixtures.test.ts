@@ -3,20 +3,15 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { decodeWav, encodeWav } from '../src/codec/wav.ts';
 import { FIXTURE_SAMPLE_RATE, synthesizeClip, synthesizeStems } from '../src/dev/fixtures.ts';
+import { rms } from '../src/dev/rmsProbe.ts';
+import { ROLES, type Role } from '../src/domain/types.ts';
 
 // The committed fixtures under public/fixtures/ — small, generated, licence-free
 // audio for tests and the /dev/playback harness (#100). Regenerate with
 // `pnpm fixtures` (scripts/generate-fixtures.ts).
 const fixturesDir = new URL('../public/fixtures/', import.meta.url);
 const CLIP = new URL('clip.wav', fixturesDir);
-const ROLES = ['vocals', 'drums', 'bass', 'other'] as const;
-const stemUrl = (role: string) => new URL(`stems/${role}.wav`, fixturesDir);
-
-function rms(samples: Float32Array): number {
-  let sum = 0;
-  for (const s of samples) sum += s * s;
-  return Math.sqrt(sum / samples.length);
-}
+const stemUrl = (role: Role) => new URL(`stems/${role}.wav`, fixturesDir);
 
 describe('committed audio fixtures', () => {
   it('clip.wav is a 3 s mono 44.1 kHz clip with audible content', () => {

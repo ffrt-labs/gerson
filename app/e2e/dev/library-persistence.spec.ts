@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { ROLES } from '../../src/domain/types.ts';
 
 // Imports the committed fixture stems through the Library's own file picker
 // and checks the Song survives a reload: its catalogue row (IndexedDB) and
@@ -11,7 +12,6 @@ import { expect, test } from '@playwright/test';
 // reaches the Library as a Song.
 
 const TITLE = 'Fixture Song';
-const ROLES = ['vocals', 'drums', 'bass', 'other'] as const;
 
 const stems = ROLES.map((role) => ({
   name: `${TITLE} - ${role}.wav`,

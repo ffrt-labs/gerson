@@ -4,21 +4,25 @@
  * come out non-silent. The vitest form of wasm/smoke-test/smoke.mjs, which
  * stays as the standalone manual tool.
  *
- * The ~80 MB model is not committed, so this skips unless it's at
- * public/model/ggml-model-htdemucs-4s-f16.bin (see scripts/check-model.mjs
- * for how to fetch it) — a fresh clone stays green.
+ * Opt-in: it takes far longer than the rest of `pnpm test`, so it skips
+ * unless GERSON_SEPARATION_SMOKE=1, keeping `make check` (the Stop gate)
+ * fast even where the model is present. Run it with `pnpm test:smoke`; CI
+ * does, in the e2e job after fetching the model. Opted in, a missing model
+ * (public/model/, see scripts/check-model.mjs) is a failure, not a skip.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { decodeWav } from '../src/codec/wav.ts';
+import { rms } from '../src/dev/rmsProbe.ts';
+import { MODEL_FILENAME } from '../src/separation/modelFile.ts';
 
-const MODEL_PATH = fileURLToPath(new URL('../public/model/ggml-model-htdemucs-4s-f16.bin', import.meta.url));
+const MODEL_PATH = fileURLToPath(new URL(`../public/model/${MODEL_FILENAME}`, import.meta.url));
 const CLIP_PATH = fileURLToPath(new URL('../public/fixtures/clip.wav', import.meta.url));
 const WASM_DIR = fileURLToPath(new URL('../../wasm/dist/', import.meta.url));
 
-const hasModel = existsSync(MODEL_PATH);
+const optedIn = process.env.GERSON_SEPARATION_SMOKE === '1';
 
 interface DemucsModule {
   _malloc(size: number): number;
@@ -32,14 +36,8 @@ interface DemucsModule {
 // Output slot order, as in separation/worker.ts and wasm/README.md.
 const STEM_SLOTS = { drums: 0, bass: 1, other: 2, vocals: 3 } as const;
 
-function rms(samples: Float32Array): number {
-  let sum = 0;
-  for (const s of samples) sum += s * s;
-  return Math.sqrt(sum / samples.length);
-}
-
 describe('demucs separation smoke test', () => {
-  it.skipIf(!hasModel)(
+  it.skipIf(!optedIn)(
     'splits the fixture clip into four non-silent stems',
     async () => {
       // The emscripten build reports progress through a global postMessage
@@ -94,7 +92,7 @@ describe('demucs separation smoke test', () => {
         g.postMessage = previousPostMessage;
       }
     },
-    // CPU inference in WASM: slow, and only runs when the model is present.
+    // CPU inference in WASM: slow, hence opt-in.
     600_000,
   );
 });

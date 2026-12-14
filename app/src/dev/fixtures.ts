@@ -14,8 +14,9 @@ export const FIXTURE_SAMPLE_RATE = 44100;
 export const CLIP_SECONDS = 3;
 export const STEM_SECONDS = 1.5;
 
-const BPM = 120;
-const BEAT = 60 / BPM;
+// Seconds between drum hits and bass note changes. A synthesis detail, not a
+// Tempo: Gerson has no notion of beats (CONTEXT.md).
+const PULSE = 0.5;
 
 // mulberry32: tiny seeded PRNG, so the drum noise is identical on every run.
 function prng(seed: number): () => number {
@@ -33,7 +34,7 @@ type Voice = (t: number, i: number) => number;
 
 const TAU = 2 * Math.PI;
 
-// A short fade at both ends so the loop points and file edges don't click.
+// A short fade at both ends so the file edges (and a Loop region set on them) don't click.
 function envelope(t: number, seconds: number): number {
   const fade = 0.01;
   return Math.min(1, t / fade, (seconds - t) / fade);
@@ -59,16 +60,16 @@ const vocals: Voice = (t) => {
 function drumsVoice(): Voice {
   const noise = prng(0x9e5);
   return (t) => {
-    const sinceBeat = t % BEAT;
-    const kick = 0.5 * Math.sin(TAU * 60 * sinceBeat) * Math.exp(-sinceBeat * 25);
-    const hat = 0.15 * (noise() * 2 - 1) * Math.exp(-((t + BEAT / 2) % BEAT) * 60);
+    const sincePulse = t % PULSE;
+    const kick = 0.5 * Math.sin(TAU * 60 * sincePulse) * Math.exp(-sincePulse * 25);
+    const hat = 0.15 * (noise() * 2 - 1) * Math.exp(-((t + PULSE / 2) % PULSE) * 60);
     return kick + hat;
   };
 }
 
 const bass: Voice = (t) => {
-  // Root alternating A1 / E2 every beat.
-  const f = Math.floor(t / BEAT) % 2 === 0 ? 55 : 82.41;
+  // Root alternating A1 / E2 every pulse.
+  const f = Math.floor(t / PULSE) % 2 === 0 ? 55 : 82.41;
   const phase = TAU * f * t;
   return 0.35 * Math.sin(phase) + 0.1 * Math.sin(2 * phase);
 };

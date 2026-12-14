@@ -44,6 +44,10 @@ jobs:
 
       - run: pnpm build
 
+      # The /dev/playback harness and its RMS probe are dev-only (#103):
+      # fails if any of src/dev/ reached the production bundle.
+      - run: pnpm check:dist
+
       # Bundles the worker and resolves every binding in wrangler.jsonc
       # without touching the network. Config breakage otherwise surfaces only
       # in a Cloudflare build, whose log lives behind the dashboard.
@@ -75,30 +79,39 @@ jobs:
       # Chromium plus its system libraries, at the version @playwright/test pins.
       - run: pnpm exec playwright install --with-deps chromium
 
-      # The separation spec needs the ~80 MB model, which is gitignored. Only
-      # this job fetches it; `check` stays offline. Cached on the pinned
-      # SHA-256, so a new model in wasm/dist/model-sha256.ts busts the cache.
-      - name: Read the model SHA-256
+      # The separation spec and smoke test need the ~80 MB model, which is
+      # gitignored. Only this job fetches it; `check` stays offline. Cached on
+      # the pinned SHA-256, so a new model in wasm/dist/model-sha256.ts busts
+      # the cache. model-info.ts prints the SHA (parsed as check-model.mjs
+      # does) and the model's path under app/.
+      - name: Read the model SHA-256 and path
         id: model
-        run: echo "sha256=$(grep -oE '[0-9a-f]{64}' ../wasm/dist/model-sha256.ts)" >> "$GITHUB_OUTPUT"
+        run: node scripts/model-info.ts >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@v4
         id: model-cache
         with:
-          path: app/public/model/ggml-model-htdemucs-4s-f16.bin
+          path: app/${{ steps.model.outputs.path }}
           key: demucs-model-${{ steps.model.outputs.sha256 }}
 
       - name: Download the model
         if: steps.model-cache.outputs.cache-hit != 'true'
         run: |
-          mkdir -p public/model
-          curl -fsSL --retry 3 -o public/model/ggml-model-htdemucs-4s-f16.bin \
+          mkdir -p "$(dirname "$MODEL_PATH")"
+          curl -fsSL --retry 3 -o "$MODEL_PATH" \
             https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin
+        env:
+          MODEL_PATH: ${{ steps.model.outputs.path }}
 
       # On a cache hit too: a corrupt cache entry should fail here, not as a
       # hash mismatch inside the browser.
       - name: Verify the model
-        run: echo "${{ steps.model.outputs.sha256 }}  public/model/ggml-model-htdemucs-4s-f16.bin" | sha256sum -c -
+        run: echo "${{ steps.model.outputs.sha256 }}  ${{ steps.model.outputs.path }}" | sha256sum -c -
+
+      # The real demucs WASM on the fixture clip under Node (#100). Opt-in,
+      # so it stays out of `make check`; here the model is present.
+      - name: Separation smoke test
+        run: pnpm test:smoke
 
       - run: make e2e
         working-directory: .

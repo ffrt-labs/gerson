@@ -8,4 +8,6 @@ prototype/
 !app/public/fixtures/*.wav
 !app/public/fixtures/stems/*.wav
 app/public/model/
+# verify-harness run artefacts (screenshots, logs).
+.verify/
 .DS_Store
