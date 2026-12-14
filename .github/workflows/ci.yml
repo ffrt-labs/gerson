@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -30,9 +37,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm typecheck
-
-      - run: pnpm lint
+      # Typecheck + lint + unit tests: the same command the agent Stop gate
+      # runs (see Makefile), so CI is the clean-checkout version of it.
+      - run: make check
+        working-directory: .
 
       - run: pnpm build
 

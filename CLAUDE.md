@@ -13,3 +13,20 @@ The five canonical triage roles, each label string equal to its name. See `docs/
 ### Domain docs
 
 Single-context — `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Commands
+
+Run from the repo root. The app lives in `app/` (pnpm, Node version in `app/.node-version`).
+
+- Install: `make install` (`pnpm install --frozen-lockfile` in `app/`)
+- One test file: `cd app && pnpm exec vitest run src/path/to/file.test.ts`
+- All checks: `make check` (typecheck, lint, unit tests; same as `pnpm check` in `app/`). The Stop gate and CI run this. It needs no model and no gitignored fixtures.
+- Dev server: `make dev-safe` (Vite on http://localhost:5173, `--strictPort`)
+- Browser tests: `make e2e` (placeholder until the Playwright suite lands, #101)
+- Seed data: `make seed` (no-op; the Library lives in the browser's IndexedDB/OPFS)
+
+Gotchas:
+- The separation model (`app/public/model/`, about 80 MB) and the `/dev/playback` stems (`app/public/dev-stems/`) are gitignored. Without the model, separation fails with a hash mismatch; `pnpm dev` warns about it, `make dev-safe` does not. See `wasm/README.md`.
+- No personal data lives in the repo: user audio stays in the browser. `*.wav` and `*.mp3` are gitignored; don't commit audio.
+- There is no `.env`. Wrangler secrets would go in `app/.dev.vars`, which agents must not read.
+- `.claude/harness.env` and `.claude/settings.json` are protected: the Stop gate flags changes to them.
