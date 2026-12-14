@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "fixtures": "node scripts/generate-fixtures.ts"
   },
   "dependencies": {
     "libflacjs": "^5.6.0",
