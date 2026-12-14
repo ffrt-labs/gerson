@@ -75,6 +75,31 @@ jobs:
       # Chromium plus its system libraries, at the version @playwright/test pins.
       - run: pnpm exec playwright install --with-deps chromium
 
+      # The separation spec needs the ~80 MB model, which is gitignored. Only
+      # this job fetches it; `check` stays offline. Cached on the pinned
+      # SHA-256, so a new model in wasm/dist/model-sha256.ts busts the cache.
+      - name: Read the model SHA-256
+        id: model
+        run: echo "sha256=$(grep -oE '[0-9a-f]{64}' ../wasm/dist/model-sha256.ts)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: model-cache
+        with:
+          path: app/public/model/ggml-model-htdemucs-4s-f16.bin
+          key: demucs-model-${{ steps.model.outputs.sha256 }}
+
+      - name: Download the model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p public/model
+          curl -fsSL --retry 3 -o public/model/ggml-model-htdemucs-4s-f16.bin \
+            https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin
+
+      # On a cache hit too: a corrupt cache entry should fail here, not as a
+      # hash mismatch inside the browser.
+      - name: Verify the model
+        run: echo "${{ steps.model.outputs.sha256 }}  public/model/ggml-model-htdemucs-4s-f16.bin" | sha256sum -c -
+
       - run: make e2e
         working-directory: .
 
