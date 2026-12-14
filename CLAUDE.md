@@ -22,7 +22,7 @@ Run from the repo root. The app lives in `app/` (pnpm, Node version in `app/.nod
 - One test file: `cd app && pnpm exec vitest run src/path/to/file.test.ts`
 - All checks: `make check` (typecheck, lint, unit tests; same as `pnpm check` in `app/`). The Stop gate and CI run this. It needs no model and no gitignored fixtures.
 - Dev server: `make dev-safe` (Vite on http://localhost:5173, `--strictPort`)
-- Browser tests: `make e2e` (placeholder until the Playwright suite lands, #101)
+- Browser tests: `make e2e` (Playwright, Chromium; same as `pnpm e2e` in `app/`). Pass flags with `E2E_ARGS`, e.g. `make e2e E2E_ARGS="--trace off"`. Specs go in `app/e2e/dev/` (served by `make dev-safe` on port 5174; dev-only routes like `/dev/playback`) or `app/e2e/preview/` (production build via `vite preview` on port 4174; service worker). A project's server starts only when its directory holds a spec. Needs Chromium: `cd app && pnpm exec playwright install chromium`, or set `PW_CHROMIUM_PATH` to one already installed.
 - Seed data: `make seed` (no-op; the Library lives in the browser's IndexedDB/OPFS)
 
 Gotchas:

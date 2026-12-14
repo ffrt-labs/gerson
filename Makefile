@@ -25,6 +25,8 @@ dev-safe:
 seed:
 	@echo "seed: nothing to do; the Library lives in the browser (IndexedDB/OPFS)."
 
-# Placeholder until the Playwright suite lands (#101).
+# Playwright browser tests (Chromium). Boots its own servers on ports 5174
+# (dev) and 4174 (preview build); see app/playwright.config.ts. Extra args go
+# through E2E_ARGS, e.g. make e2e E2E_ARGS="--trace off e2e/dev/smoke.spec.ts".
 e2e:
-	@echo "e2e: no browser tests yet (ffrt-labs/gerson#101)." >&2; exit 1
+	cd $(APP) && pnpm e2e $(E2E_ARGS)
