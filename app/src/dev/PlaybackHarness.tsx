@@ -2,13 +2,28 @@ import { useCallback, useRef, useState } from 'react';
 import type { Role } from '../domain/types.ts';
 import { createTransport, type StemBuffers, type Transport } from '../playback/transport.ts';
 import { createPlaybackContext } from '../playback/context.ts';
+import { resolveStemSource, stemUrl, toStereo, type StemSource } from './stemSource.ts';
 
 // Dev-only route for issue #23: exercises the four-stretcher transport
 // wrapper against the fixture stems, with no storage layer and no Song
-// involved. Fixtures live at public/dev-stems/<role>.wav — gitignored
-// (*.wav), copy them in locally from prototype/playback-harness before use.
-async function fetchStem(role: Role): Promise<StemBuffers> {
-  const response = await fetch(`/dev-stems/${role}.wav`);
+// involved. Uses the full local stems at public/dev-stems/<role>.wav when
+// present (not committed; copy them in from prototype/playback-harness),
+// else the small committed ones at public/fixtures/stems/ (#100).
+// `?stems=` pins either; see stemSource.ts.
+
+// Vite answers a missing public file with the SPA's index.html, so a 200
+// alone doesn't prove the file is there: check it's actually audio.
+async function fullStemsPresent(): Promise<boolean> {
+  try {
+    const response = await fetch(stemUrl('full', 'vocals'), { method: 'HEAD' });
+    return response.ok && (response.headers.get('content-type') ?? '').startsWith('audio/');
+  } catch {
+    return false;
+  }
+}
+
+async function fetchStem(source: StemSource, role: Role): Promise<StemBuffers> {
+  const response = await fetch(stemUrl(source, role));
   if (!response.ok) throw new Error(`${role}.wav: ${response.status} ${response.statusText}`);
   const bytes = await response.arrayBuffer();
 
@@ -24,7 +39,7 @@ async function fetchStem(role: Role): Promise<StemBuffers> {
     // stay intact regardless.
     channels.push(Float32Array.from(decoded.getChannelData(c)));
   }
-  return { channels };
+  return { channels: toStereo(channels) };
 }
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
@@ -32,6 +47,7 @@ type Status = 'idle' | 'loading' | 'ready' | 'error';
 export function PlaybackHarness() {
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<StemSource | null>(null);
   const [playing, setPlaying] = useState(false);
   const [seekInput, setSeekInput] = useState('0');
   const transportRef = useRef<Transport | null>(null);
@@ -47,10 +63,13 @@ export function PlaybackHarness() {
       // reproduce the very bug this harness exists to catch.
       const audioContext = createPlaybackContext();
 
+      const resolved = await resolveStemSource(window.location.search, fullStemsPresent);
+      setSource(resolved);
+
       // fetchStem is handed straight to createTransport as the StemLoader —
       // it fetches and decodes one role at a time, only as each is needed,
       // keeping the load's memory spike one stem wide (§4.4).
-      transportRef.current = await createTransport(audioContext, fetchStem);
+      transportRef.current = await createTransport(audioContext, (role) => fetchStem(resolved, role));
       setStatus('ready');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -79,6 +98,11 @@ export function PlaybackHarness() {
       <p>Four-stretcher transport wrapper — fixture stems, no storage, no Song. Issue #23.</p>
 
       {status === 'idle' && <button onClick={load}>Load fixture stems</button>}
+      {source && (
+        <p data-testid="stem-source" data-source={source}>
+          Stems: {source === 'full' ? 'full local (public/dev-stems)' : 'committed fixtures (public/fixtures/stems)'}
+        </p>
+      )}
       {status === 'loading' && <p>Loading…</p>}
       {status === 'error' && <p style={{ color: '#f66' }}>{error}</p>}
 
