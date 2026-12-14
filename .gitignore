@@ -4,5 +4,8 @@ app/node_modules/
 prototype/
 *.mp3
 *.wav
+# Small generated fixtures (#100) — regenerate with `pnpm fixtures` in app/.
+!app/public/fixtures/*.wav
+!app/public/fixtures/stems/*.wav
 app/public/model/
 .DS_Store
