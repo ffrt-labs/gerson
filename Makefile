@@ -1,0 +1,30 @@
+# Agent/CI contract (verify-harness). The app lives in app/; these targets wrap
+# its pnpm scripts so the Stop gate, CI and humans run the same commands.
+-include .env
+
+APP := app
+DEV_PORT ?= 5173
+
+.PHONY: install check dev-safe seed e2e
+
+install:
+	cd $(APP) && pnpm install --frozen-lockfile
+
+# Typecheck + lint + unit tests. Offline; needs no model or gitignored fixtures.
+check:
+	cd $(APP) && pnpm check
+
+# Vite dev server on a fixed port. The app is client-side only and every fetch
+# is same-origin (model, wasm, dev stems), so dev mode has no real side effects.
+# Bypasses the predev model warning; separation still needs the model (see
+# wasm/README.md).
+dev-safe:
+	cd $(APP) && pnpm exec vite --port $(DEV_PORT) --strictPort
+
+# Nothing to seed: user data lives in the browser (IndexedDB/OPFS).
+seed:
+	@echo "seed: nothing to do; the Library lives in the browser (IndexedDB/OPFS)."
+
+# Placeholder until the Playwright suite lands (#101).
+e2e:
+	@echo "e2e: no browser tests yet (ffrt-labs/gerson#101)." >&2; exit 1
