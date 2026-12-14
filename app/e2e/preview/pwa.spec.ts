@@ -8,7 +8,6 @@ import { expect, test, type Page } from '@playwright/test';
 // visit is not controlled: the worker installs, precaches and activates in the
 // background. A reload is the first navigation the worker serves.
 
-// Page scripts are passed as strings: e2e/ typechecks without the DOM lib.
 async function waitForActiveWorker(page: Page) {
   await page.waitForFunction('navigator.serviceWorker.ready.then((r) => !!r.active)');
 }

@@ -11,6 +11,9 @@ install:
 	cd $(APP) && pnpm install --frozen-lockfile
 
 # Typecheck + lint + unit tests. Offline; needs no model or gitignored fixtures.
+# No format check: the repo has no formatter, and adding one would reformat
+# every file. The separation smoke test is opt-in (pnpm test:smoke), so it
+# never runs here.
 check:
 	cd $(APP) && pnpm check
 

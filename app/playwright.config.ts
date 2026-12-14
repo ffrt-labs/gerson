@@ -51,7 +51,9 @@ export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   forbidOnly: CI,
-  retries: CI ? 1 : 0,
+  // No retries, in CI too: a flaky spec should fail where it can be seen,
+  // with its trace (retain-on-failure), not pass quietly on a second go.
+  retries: 0,
   reporter: CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     trace: 'retain-on-failure',
