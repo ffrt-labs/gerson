@@ -14,6 +14,15 @@ The five canonical triage roles, each label string equal to its name. See `docs/
 
 Single-context — `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## Verification
+
+After implementing an issue, a feature or any non-trivial change, run the `verifier` agent (from the `verify-harness` plugin) before reporting the work as done, committing it as finished, or opening a PR. Give it the issue number or the request as written, plus a one-line summary of what changed. It runs the checks, drives the app with the recipe in `.claude/skills/verify/SKILL.md`, audits test changes, and returns PASS, FAIL or PARTIAL with evidence under `.verify/`.
+
+- On FAIL or PARTIAL, fix the findings and run it again. Don't report the work as done in the meantime.
+- Include its verdict table in your final report or PR body.
+- If you can't start agents (for example, you are a subagent yourself), say so in your report so whoever started you runs the verifier.
+- Skip it only for changes with no behaviour: docs, comments, typos.
+
 ## Commands
 
 Run from the repo root. The app lives in `app/` (pnpm, Node version in `app/.node-version`).
