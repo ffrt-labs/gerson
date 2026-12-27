@@ -8,6 +8,7 @@ import { playFromPlayhead, stopAtSongEnd } from '../playback/songEnd.ts';
 import { songStemLoader } from '../playback/loadSong.ts';
 import { playbackMemoryBytes, exceedsBudget, DESKTOP_MEMORY_BUDGET_BYTES } from '../playback/memory.ts';
 import { getMonoPreference, setMonoPreference } from '../playback/monoPreference.ts';
+import { getVolumePreference, setVolumePreference } from '../playback/volumePreference.ts';
 import { loadSongPeaks } from '../waveform/loadPeaks.ts';
 import { mixPeaks } from '../waveform/mix.ts';
 import { WaveformStage } from '../components/WaveformStage.tsx';
@@ -90,6 +91,8 @@ export function Player() {
   // (§4.5) — the same library may want different answers on different
   // machines, so it's read once per mount rather than carried on the Song.
   const [mono, setMono] = useState(() => getMonoPreference());
+  // Also a device-level preference, for the same reason.
+  const [volume, setVolume] = useState(() => getVolumePreference());
   // Solo is a momentary gesture (never persisted) — always off on open.
   const [solo, setSolo] = useState<Record<Role, boolean>>(NO_SOLO);
   const [position, setPosition] = useState(0);
@@ -147,6 +150,9 @@ export function Player() {
         // solo is off and the playhead sits at 0, or at the loop start
         // when a loop is set.
         transport.setRate(song.practice.tempo);
+        // Read from storage, not state: a new volume must not re-run this
+        // effect, which would reload the whole Song.
+        transport.setVolume(getVolumePreference());
         for (const role of ROLES) {
           transport.setGain(role, song.practice.stems[role].gain);
           transport.setMuted(role, song.practice.stems[role].muted);
@@ -251,6 +257,12 @@ export function Player() {
     setMonoPreference(next);
     setMono(next);
   }, [mono]);
+
+  const changeVolume = useCallback((next: number) => {
+    sessionRef.current?.transport.setVolume(next);
+    setVolumePreference(next);
+    setVolume(next);
+  }, []);
 
   // The one path every loop mutation funnels through — toggling on/off
   // included — writing whichever of `loop`/`loopEnabled` the caller passes
@@ -545,6 +557,7 @@ export function Player() {
           position={position}
           durationSec={song.durationSec}
           tempo={practice.tempo}
+          volume={volume}
           loopEnabled={practice.loopEnabled}
           precisionOpen={precisionOpen}
           onPlay={play}
@@ -552,6 +565,7 @@ export function Player() {
           onSkip={skipBy}
           onChangeRate={changeRate}
           onResetRate={resetRate}
+          onChangeVolume={changeVolume}
           onToggleLoop={toggleLoop}
           onSetLoopStart={setLoopStartFromPlayhead}
           onSetLoopEnd={setLoopEndFromPlayhead}

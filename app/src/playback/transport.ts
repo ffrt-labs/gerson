@@ -61,6 +61,11 @@ export interface Transport {
    * muted stays silent — solo overrides other Roles, not its own mute.
    */
   setSolo(role: Role, solo: boolean): void;
+  /**
+   * The general volume: scales the summed output of all four Stems, after
+   * their own gain, mute and solo, and touches none of them.
+   */
+  setVolume(volume: number): void;
   isPlaying(): boolean;
   /**
    * The input-buffer position at `atTime` (an absolute AudioContext time) —
@@ -90,7 +95,7 @@ export function createTransportEngine(
   nodes: Record<Role, StretchLike>,
   gains: Record<Role, GainLike>,
   now: () => number,
-): Omit<Transport, 'dispose'> {
+): Omit<Transport, 'dispose' | 'setVolume'> {
   let state: TransportState = initialTransportState;
   const desiredGain: Record<Role, number> = { vocals: 1, drums: 1, bass: 1, other: 1 };
   const muted: Record<Role, boolean> = { vocals: false, drums: false, bass: false, other: false };
@@ -190,6 +195,11 @@ export async function createTransport(
   const gains = {} as Record<Role, GainNode>;
   const channelCount = mono ? 1 : STEM_CHANNEL_COUNT;
 
+  // The four Stems meet here on their way out, so the general volume is one
+  // value on one node rather than a factor in each Stem's gain.
+  const master = audioContext.createGain();
+  master.connect(audioContext.destination);
+
   for (const role of ROLES) {
     const node = await createNode(audioContext, {
       numberOfInputs: 1,
@@ -200,7 +210,7 @@ export async function createTransport(
 
     const gain = audioContext.createGain();
     node.connect(gain);
-    gain.connect(audioContext.destination);
+    gain.connect(master);
 
     nodes[role] = node;
     gains[role] = gain;
@@ -218,6 +228,9 @@ export async function createTransport(
 
   return {
     ...engine,
+    setVolume(volume) {
+      master.gain.value = volume;
+    },
     async dispose() {
       // dropBuffers releases the stretcher's own copy of the transferred
       // audio before disconnecting — leaving the Player must not leak the
@@ -227,6 +240,7 @@ export async function createTransport(
         nodes[role].disconnect();
         gains[role].disconnect();
       }));
+      master.disconnect();
     },
   };
 }

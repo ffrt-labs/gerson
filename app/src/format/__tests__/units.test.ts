@@ -5,6 +5,7 @@ import {
   formatLengthSec,
   formatRate,
   formatGain,
+  formatPercent,
   formatDiskSize,
   formatMegabytes,
 } from '../units.ts';
@@ -59,6 +60,14 @@ describe('formatRate', () => {
   it('renders a tempo multiplier with the multiplication sign', () => {
     expect(formatRate(0.85)).toBe('0.85×');
     expect(formatRate(1)).toBe('1.00×');
+  });
+});
+
+describe('formatPercent', () => {
+  it('renders a fraction as a whole percentage', () => {
+    expect(formatPercent(0)).toBe('0%');
+    expect(formatPercent(0.29)).toBe('29%');
+    expect(formatPercent(1)).toBe('100%');
   });
 });
 

@@ -156,7 +156,7 @@ export function ExportSheet({ song, practice, solo, onClose }: ExportSheetProps)
             <span className="legend">What you hear</span>
             <h3 className="export-card-title">Mix</h3>
             <p className="export-card-copy">
-              One file, rendered the way it sounds right now.
+              One file, rendered the way it sounds right now, at full volume.
             </p>
             {chips.length > 0 ? (
               <ul className="export-chips">

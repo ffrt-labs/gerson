@@ -21,6 +21,11 @@ Playback speed as a multiplier of the recording's own speed, from 0.5x to 2x, wi
 Gerson does not know a song's beats per minute and never displays one.
 _Avoid_: BPM, speed, rate, pitch
 
+**Volume**:
+How loud Gerson plays the whole Song, from 0 to 100%, applied after each Stem's own level. Belongs to
+the device rather than the Song: it is not part of the Practice state and never affects an export.
+_Avoid_: Master, gain, level (a level is a Stem's)
+
 **Loop region**:
 A start and end point within a Song between which playback repeats indefinitely. At most one per
 Song. Not aligned to any beat grid, because Gerson has no notion of beats.
