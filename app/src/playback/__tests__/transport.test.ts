@@ -481,6 +481,31 @@ describe('createTransport — node setup', () => {
     }
   });
 
+  it('routes every stem through one master gain, and setVolume moves only that', async () => {
+    const context = fakeAudioContext();
+    const createNode = sequentialCreateNode();
+    const loadStem = vi.fn(async () => ({ channels: [new Float32Array([1, 2, 3, 4])] }));
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const transport = await createTransport(context as any, loadStem, false, createNode as any);
+
+    const gains = context.createGain.mock.results.map(r => r.value as ReturnType<typeof fakeGainNode>);
+    const masters = gains.filter(g => g.connect.mock.calls.some(([to]) => to === context.destination));
+    expect(masters).toHaveLength(1);
+    const [master] = masters;
+    const stemGains = gains.filter(g => g !== master);
+    expect(stemGains).toHaveLength(ROLES.length);
+    for (const g of stemGains) expect(g.connect.mock.calls).toEqual([[master]]);
+
+    transport.setGain('drums', 0.5);
+    transport.setVolume(0.25);
+    expect(master.gain.value).toBe(0.25);
+    expect(stemGains.map(g => g.gain.value)).toEqual([1, 0.5, 1, 1]);
+
+    await transport.dispose();
+    expect(master.disconnect).toHaveBeenCalled();
+  });
+
   it('dispose() drops each node\'s buffers before disconnecting it and its gain', async () => {
     const fakeNodes: Record<string, ReturnType<typeof makeFakeNode>> = {};
     let callIndex = 0;

@@ -1,4 +1,5 @@
-import { formatRate, formatTimecode } from '../format/units.ts';
+import { formatPercent, formatRate, formatTimecode } from '../format/units.ts';
+import { MAX_VOLUME, MIN_VOLUME } from '../playback/volumePreference.ts';
 
 // Unchanged from before the redesign — Practice state, not presentation.
 const MIN_RATE = 0.5;
@@ -9,6 +10,7 @@ interface TransportDockProps {
   position: number;
   durationSec: number;
   tempo: number;
+  volume: number;
   loopEnabled: boolean;
   precisionOpen: boolean;
   onPlay: () => void;
@@ -16,6 +18,7 @@ interface TransportDockProps {
   onSkip: (deltaSec: number) => void;
   onChangeRate: (rate: number) => void;
   onResetRate: () => void;
+  onChangeVolume: (volume: number) => void;
   onToggleLoop: () => void;
   onSetLoopStart: () => void;
   onSetLoopEnd: () => void;
@@ -36,8 +39,8 @@ function clampRate(rate: number): number {
 }
 
 /**
- * The transport dock (design 1a): three groups — play and timecode, tempo,
- * and loop — separated by full-height dividers.
+ * The transport dock (design 1a): four groups — play and timecode, tempo,
+ * loop, and the general volume — separated by full-height dividers.
  *
  * Tempo is the widest group because slowing a passage down is the reason
  * the app exists; in the old UI it was one unlabelled range input among
@@ -49,6 +52,7 @@ export function TransportDock({
   position,
   durationSec,
   tempo,
+  volume,
   loopEnabled,
   precisionOpen,
   onPlay,
@@ -56,6 +60,7 @@ export function TransportDock({
   onSkip,
   onChangeRate,
   onResetRate,
+  onChangeVolume,
   onToggleLoop,
   onSetLoopStart,
   onSetLoopEnd,
@@ -190,6 +195,28 @@ export function TransportDock({
             </span>
           </button>
         </div>
+      </div>
+
+      <div className="dock-divider" role="presentation" />
+
+      <div className="dock-group dock-group--volume">
+        <div className="dock-volume-legend">
+          <span className="icon" aria-hidden="true">{volume === MIN_VOLUME ? 'volume_off' : 'volume_up'}</span>
+          <span className="legend">Volume</span>
+          <span className="dock-volume-value mono">{formatPercent(volume)}</span>
+        </div>
+        <input
+          className="slider"
+          type="range"
+          min={MIN_VOLUME}
+          max={MAX_VOLUME}
+          step={0.01}
+          value={volume}
+          style={{ '--fill': formatPercent(volume) } as React.CSSProperties}
+          aria-label="Volume"
+          aria-valuetext={formatPercent(volume)}
+          onChange={e => onChangeVolume(Number(e.target.value))}
+        />
       </div>
     </div>
   );

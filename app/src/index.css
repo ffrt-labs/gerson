@@ -584,6 +584,31 @@
   grid-column: 1 / -1;
 }
 
+.dock-group--volume {
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-5);
+  width: 132px;
+}
+
+.dock-volume-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dock-volume-legend > .icon {
+  font-size: 18px;
+  color: var(--text-meta);
+}
+
+.dock-volume-value {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
 /* ── Precision drawer ────────────────────────────────────────────────── */
 
 .precision {
@@ -1649,6 +1674,26 @@
     justify-content: center;
     gap: var(--space-9);
     height: 104px;
+  }
+
+  .dock-group--volume {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    min-height: var(--tap-default);
+  }
+
+  .dock-volume-value {
+    width: 4ch;
+    text-align: right;
+  }
+
+  .dock-group--volume .slider {
+    --slider-thumb: 26px;
+    flex: 1;
+    min-width: 0;
   }
 
   .dock-play-button {

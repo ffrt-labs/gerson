@@ -45,6 +45,10 @@ export function formatGain(gain: number): string {
   return gain.toFixed(2);
 }
 
+export function formatPercent(fraction: number): string {
+  return `${Math.round(fraction * 100)}%`;
+}
+
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
