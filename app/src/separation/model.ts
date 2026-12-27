@@ -11,10 +11,9 @@
 
 import { MODEL_SHA256 } from '../../../wasm/dist/model-sha256.ts';
 import { modelReady, writeModelTemp, commitModelTemp, deleteModelTemp } from '../storage/opfs.ts';
+import { MODEL_URL } from './modelFile.ts';
 
 export type ModelState = 'absent' | 'downloading' | 'ready';
-
-export const MODEL_URL = '/model/ggml-model-htdemucs-4s-f16.bin';
 
 export type ModelDownloadFailureReason = 'truncated' | 'hash-mismatch' | 'network' | 'storage';
 

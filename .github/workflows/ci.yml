@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -30,11 +37,16 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm typecheck
-
-      - run: pnpm lint
+      # Typecheck + lint + unit tests: the same command the agent Stop gate
+      # runs (see Makefile), so CI is the clean-checkout version of it.
+      - run: make check
+        working-directory: .
 
       - run: pnpm build
+
+      # The /dev/playback harness and its RMS probe are dev-only (#103):
+      # fails if any of src/dev/ reached the production bundle.
+      - run: pnpm check:dist
 
       # Bundles the worker and resolves every binding in wrangler.jsonc
       # without touching the network. Config breakage otherwise surfaces only
@@ -42,3 +54,76 @@ jobs:
       - run: npx wrangler deploy --dry-run
         env:
           WRANGLER_SEND_METRICS: 'false'
+
+  e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: app/.node-version
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # Chromium plus its system libraries, at the version @playwright/test pins.
+      - run: pnpm exec playwright install --with-deps chromium
+
+      # The separation spec and smoke test need the ~80 MB model, which is
+      # gitignored. Only this job fetches it; `check` stays offline. Cached on
+      # the pinned SHA-256, so a new model in wasm/dist/model-sha256.ts busts
+      # the cache. model-info.ts prints the SHA (parsed as check-model.mjs
+      # does) and the model's path under app/.
+      - name: Read the model SHA-256 and path
+        id: model
+        run: node scripts/model-info.ts >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: model-cache
+        with:
+          path: app/${{ steps.model.outputs.path }}
+          key: demucs-model-${{ steps.model.outputs.sha256 }}
+
+      - name: Download the model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$(dirname "$MODEL_PATH")"
+          curl -fsSL --retry 3 -o "$MODEL_PATH" \
+            https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin
+        env:
+          MODEL_PATH: ${{ steps.model.outputs.path }}
+
+      # On a cache hit too: a corrupt cache entry should fail here, not as a
+      # hash mismatch inside the browser.
+      - name: Verify the model
+        run: echo "${{ steps.model.outputs.sha256 }}  ${{ steps.model.outputs.path }}" | sha256sum -c -
+
+      # The real demucs WASM on the fixture clip under Node (#100). Opt-in,
+      # so it stays out of `make check`; here the model is present.
+      - name: Separation smoke test
+        run: pnpm test:smoke
+
+      - run: make e2e
+        working-directory: .
+
+      # The HTML report embeds the traces kept for failed tests
+      # (trace: retain-on-failure); test-results/ holds the raw trace zips.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            app/playwright-report/
+            app/test-results/
+          retention-days: 14
+          if-no-files-found: ignore

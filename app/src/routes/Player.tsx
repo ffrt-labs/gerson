@@ -4,6 +4,7 @@ import { getSong } from '../storage/db.ts';
 import { savePractice } from '../library/engine.ts';
 import { createTransport, type Transport } from '../playback/transport.ts';
 import { createPlaybackContext, sampleRateMismatch } from '../playback/context.ts';
+import { playFromPlayhead, stopAtSongEnd } from '../playback/songEnd.ts';
 import { songStemLoader } from '../playback/loadSong.ts';
 import { playbackMemoryBytes, exceedsBudget, DESKTOP_MEMORY_BUDGET_BYTES } from '../playback/memory.ts';
 import { getMonoPreference, setMonoPreference } from '../playback/monoPreference.ts';
@@ -38,6 +39,7 @@ type LoadStatus = 'loading' | 'ready' | 'error';
 interface Session {
   transport: Transport;
   audioContext: AudioContext;
+  durationSec: number;
 }
 
 // Keyed by songId, so a stale result from a previous Song reads as loading
@@ -49,7 +51,7 @@ interface LoadState {
   error: string | null;
 }
 
-async function releaseSession(session: Session): Promise<void> {
+async function releaseSession(session: Pick<Session, 'transport' | 'audioContext'>): Promise<void> {
   await session.transport.dispose();
   await session.audioContext.close();
 }
@@ -138,7 +140,7 @@ export function Player() {
           void releaseSession({ transport, audioContext });
           return;
         }
-        sessionRef.current = { transport, audioContext };
+        sessionRef.current = { transport, audioContext, durationSec: song.durationSec };
 
         // Reopening a Song applies its saved Practice state (tempo,
         // per-stem gain/mute) live, but never the momentary gestures —
@@ -202,7 +204,7 @@ export function Player() {
     // Resume here, inside the click handler, so a context created earlier
     // (outside any user gesture) still satisfies the autoplay policy.
     void session.audioContext.resume();
-    session.transport.play();
+    playFromPlayhead(session.transport, session.audioContext.currentTime, session.durationSec);
     setPlaying(true);
   }, []);
 
@@ -355,8 +357,11 @@ export function Player() {
     const tick = () => {
       const session = sessionRef.current;
       if (session) {
-        const { transport, audioContext } = session;
+        const { transport, audioContext, durationSec } = session;
         const at = audioContext.currentTime - audioContext.outputLatency;
+        // Checked before the position is read, so the frame that stops
+        // playback already shows the playhead parked at the end.
+        if (stopAtSongEnd(transport, at, durationSec)) setPlaying(false);
         const next = transport.getPosition(at);
         // Skip the re-render when the position hasn't moved (e.g. paused,
         // where inputAt holds steady) — still evaluated every frame so a

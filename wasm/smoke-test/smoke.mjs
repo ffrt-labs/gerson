@@ -14,6 +14,10 @@
  *
  * The model file is NOT committed to the repo (~80 MB). Produce it with:
  *   wasm/scripts/convert-weights.py  (from Meta's 955717e8 checkpoint)
+ *
+ * `pnpm test` in app/ runs the same check on the committed fixture clip
+ * (app/test/separation-smoke.test.ts) whenever the model is at
+ * app/public/model/ggml-model-htdemucs-4s-f16.bin, and skips it otherwise.
  */
 
 import { readFileSync } from "node:fs";

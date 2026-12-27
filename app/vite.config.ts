@@ -1,11 +1,35 @@
-import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+
+// Test hook for the PWA update e2e spec (e2e/preview/pwa.spec.ts): `vite
+// preview` only, never the deployed site. A request for sw.js carrying the
+// `e2e-sw-version` cookie gets the built worker plus a version comment: new
+// bytes at the same URL, which is how a deploy looks to the browser. Cookies
+// are per browser context, so other tests sharing the server still see v1.
+function e2eServiceWorkerVersion(): Plugin {
+  return {
+    name: 'e2e-service-worker-version',
+    configurePreviewServer(server) {
+      const swPath = resolve(server.config.root, server.config.build.outDir, 'sw.js');
+      server.middlewares.use((req, res, next) => {
+        const version = /(?:^|;\s*)e2e-sw-version=(\w+)/.exec(req.headers.cookie ?? '')?.[1];
+        if (req.url?.split('?')[0] !== '/sw.js' || !version) return next();
+        res.setHeader('Content-Type', 'text/javascript');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(`${readFileSync(swPath, 'utf8')}\n// e2e-sw-version: ${version}\n`);
+      });
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
+    e2eServiceWorkerVersion(),
     VitePWA({
       // Never skipWaiting/clientsClaim: a waiting worker only takes over once
       // the user explicitly reloads via UpdateBanner. Silently activating
