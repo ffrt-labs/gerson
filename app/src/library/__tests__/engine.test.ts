@@ -5,7 +5,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { defaultPracticeState, type Song } from '../../domain/types.ts';
-import { renameSong, savePractice, updateSavedLoops } from '../engine.ts';
+import { deleteSong, renameSong, savePractice, updateSavedLoops } from '../engine.ts';
 import { addSavedLoop, renameSavedLoop, unpickSavedLoop } from '../savedLoops.ts';
 
 const songs = vi.hoisted(() => new Map<string, unknown>());
@@ -20,7 +20,12 @@ vi.mock('../../storage/db.ts', () => ({
     await new Promise(resolve => setTimeout(resolve, 1));
     songs.set(song.id, structuredClone(song));
   },
+  deleteSong: async (id: string) => {
+    await new Promise(resolve => setTimeout(resolve, 1));
+    songs.delete(id);
+  },
 }));
+vi.mock('../../storage/opfs.ts', () => ({ deleteSongBytes: async () => {} }));
 
 const region = { startSec: 1, endSec: 2 };
 const stored = () => songs.get('s') as Song;
@@ -53,6 +58,16 @@ describe('writes made close together', () => {
 
     expect(stored().title).toBe('New title');
     expect(stored().savedLoops?.loops).toHaveLength(2);
+  });
+
+  it('does not bring back a Song deleted at the same moment', async () => {
+    await Promise.all([
+      savePractice('s', { ...defaultPracticeState(), tempo: 0.7 }),
+      deleteSong('s', { length: 0 } as Storage),
+      savePractice('s', { ...defaultPracticeState(), tempo: 0.8 }),
+    ]);
+
+    expect(songs.size).toBe(0);
   });
 
   it('writes nothing for a Song that is gone', async () => {
