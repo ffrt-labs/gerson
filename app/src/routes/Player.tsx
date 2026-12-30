@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { openSong, saveNote, savePractice, updateSavedLoops } from '../library/engine.ts';
+import { keepTypedLoopName, openSong, saveLoopName, saveNote, savePractice, updateSavedLoops } from '../library/engine.ts';
 import { deleteSavedLoop, isUnsavedRegion, restoreSavedLoop, type LoopUndo } from '../library/loopUndo.ts';
 import { NO_SAVED_LOOPS, addSavedLoop, differsFromSaved, pickSavedLoop, pickedSavedLoop, renameSavedLoop, sameRegion, unpickSavedLoop, updateSavedLoop } from '../library/savedLoops.ts';
 import { writeNote } from '../library/notes.ts';
@@ -451,8 +451,14 @@ export function Player() {
   }, [practice.loop, changeSavedLoops]);
 
   const renameLoop = useCallback((loopId: string, name: string) => {
-    changeSavedLoops(saved => renameSavedLoop(saved, loopId, name));
-  }, [changeSavedLoops]);
+    if (!song) return;
+    setSavedLoops(saved => renameSavedLoop(saved, loopId, name));
+    void saveLoopName(song.id, loopId, name);
+  }, [song]);
+
+  const typeLoopName = useCallback((loopId: string, name: string | null) => {
+    if (song) keepTypedLoopName(song.id, loopId, name);
+  }, [song]);
 
   const changeNote = useCallback((loopId: string, note: string) => {
     if (!song) return;
@@ -662,6 +668,7 @@ export function Player() {
               onSave={saveLoop}
               onPick={pickLoop}
               onRename={renameLoop}
+              onTypeName={typeLoopName}
               onRenamingChange={setRenamingId}
               onDelete={deleteLoop}
             />
