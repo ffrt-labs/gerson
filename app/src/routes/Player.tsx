@@ -84,12 +84,22 @@ export function Player() {
   // The last loop lost, while it can still be taken back.
   const [notice, setNotice] = useState<(NoticeContent & { undo: LoopUndo }) | null>(null);
 
+  const [practice, setPractice] = useState<PracticeState>(defaultPracticeState());
+  // The same Practice state, for the loading effect below: it finishes long
+  // after it starts, and has to apply what is set by then.
+  const practiceRef = useRef(practice);
+  const showPractice = useCallback((next: PracticeState) => {
+    practiceRef.current = next;
+    setPractice(next);
+  }, []);
+
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
     openSong(id).then(found => {
       if (cancelled) return;
       setResult({ id, song: found ?? null });
+      showPractice(found?.practice ?? defaultPracticeState());
       setSavedLoops(found?.savedLoops ?? NO_SAVED_LOOPS);
       setRenamingId(null);
       setNotice(null);
@@ -97,14 +107,13 @@ export function Player() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, showPractice]);
 
   // undefined = loading (or stale for a previous id), null = Song not found.
   const song = result && result.id === id ? result.song : undefined;
 
   const [loadState, setLoadState] = useState<LoadState | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [practice, setPractice] = useState<PracticeState>(defaultPracticeState());
   // A device-level preference in localStorage, not part of Practice state
   // (§4.5) — the same library may want different answers on different
   // machines, so it's read once per mount rather than carried on the Song.
@@ -164,21 +173,28 @@ export function Player() {
         }
         sessionRef.current = { transport, audioContext, durationSec: song.durationSec };
 
-        // Reopening a Song applies its saved Practice state (tempo,
-        // per-stem gain/mute) live, but never the momentary gestures —
-        // solo is off and the playhead sits at 0, or at the loop start
-        // when a loop is set.
-        transport.setRate(song.practice.tempo);
+        // The Song's Practice state (tempo, per-stem gain/mute) applies as
+        // it is now, not as it was when loading began: the controls stay
+        // usable while a mono change reloads the Song. Never the momentary
+        // gestures — solo is off and the playhead sits at 0, or at the loop
+        // start when a loop is set. From here on every control reaches this
+        // transport itself, so nothing after the next await may reset one.
+        const current = practiceRef.current;
+        transport.setRate(current.tempo);
         // Read from storage, not state: a new volume must not re-run this
         // effect, which would reload the whole Song.
         transport.setVolume(getVolumePreference());
         for (const role of ROLES) {
-          transport.setGain(role, song.practice.stems[role].gain);
-          transport.setMuted(role, song.practice.stems[role].muted);
+          transport.setGain(role, current.stems[role].gain);
+          transport.setMuted(role, current.stems[role].muted);
         }
-        transport.setLoop(effectiveLoop(song.practice));
-        const startAt = song.practice.loop?.startSec ?? 0;
+        transport.setLoop(effectiveLoop(current));
+        const startAt = current.loop?.startSec ?? 0;
         if (startAt > 0) transport.seek(startAt);
+        setPlaying(false);
+        setSolo(NO_SOLO);
+        setPosition(startAt);
+        lastPositionRef.current = startAt;
 
         // Peaks are read only now, not earlier: createTransport just ran
         // loadSongStem for every Role, and that's the repair path (§3.4)
@@ -190,11 +206,6 @@ export function Player() {
         const peaksByRole = {} as Record<Role, Int8Array>;
         ROLES.forEach((role, i) => { peaksByRole[role] = loadedPeaks[i]; });
 
-        setPlaying(false);
-        setPractice(song.practice);
-        setSolo(NO_SOLO);
-        setPosition(startAt);
-        lastPositionRef.current = startAt;
         setPeaks(peaksByRole);
         setLoadState({ songId, status: 'ready', error: null });
       })
@@ -257,9 +268,9 @@ export function Player() {
   // Song's single Practice state is overwritten on every change, never
   // versioned (spec: exactly one Practice state per Song).
   const persistPractice = useCallback((next: PracticeState) => {
-    setPractice(next);
+    showPractice(next);
     if (song) void savePractice(song.id, next);
-  }, [song]);
+  }, [song, showPractice]);
 
   const changeRate = useCallback((next: number) => {
     sessionRef.current?.transport.setRate(next);
@@ -270,15 +281,12 @@ export function Player() {
 
   // The mono override (§4.5): a manual, always-available preference stored
   // in localStorage, never in Practice state. Toggling it rebuilds the
-  // session (see the effect above) rather than adjusting live. The rebuild
-  // applies the Song's Practice state, so it is given the current one: the
-  // one the Song was opened with would undo every change made since.
+  // session (see the effect above) rather than adjusting live.
   const toggleMono = useCallback(() => {
     const next = !mono;
     setMonoPreference(next);
     setMono(next);
-    if (song) setResult({ id: song.id, song: { ...song, practice } });
-  }, [mono, song, practice]);
+  }, [mono]);
 
   const changeVolume = useCallback((next: number) => {
     sessionRef.current?.transport.setVolume(next);

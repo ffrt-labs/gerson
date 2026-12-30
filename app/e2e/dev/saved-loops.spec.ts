@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openSeededSong } from './seedSong.ts';
+import { openSeededSong, storedSong } from './seedSong.ts';
 
 // Saved loops in the real Player. The seeded Song predates them: it has a
 // Loop region from 0.5 s to its end (1.5 s) and no Saved loops.
@@ -101,6 +101,95 @@ test('switching to Mono keeps the Saved loops and the Loop region as they are no
   // The playhead moves to the loop start once the Song has reloaded.
   await expect(timecode(page)).toHaveText('0:00.25');
   await expect(row(page, 'Loop 1')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test.describe('while switching to Mono reloads the Song', () => {
+  // Starts the reload and holds it at its first read of a Stem. The function
+  // this returns lets it finish, and waits until it has.
+  async function holdMonoReload(page: Page) {
+    // A reload moves the playhead to the loop start: put it somewhere else.
+    await page.getByLabel('Jump to, in seconds').fill('1.2');
+    await page.getByRole('button', { name: 'Go', exact: true }).click();
+    await expect(timecode(page)).toHaveText('0:01.20');
+    await page.evaluate(() => {
+      const getFile = FileSystemFileHandle.prototype.getFile;
+      const released = new Promise<void>(resolve => {
+        (globalThis as Record<string, unknown>).__releaseReload = resolve;
+      });
+      FileSystemFileHandle.prototype.getFile = async function () {
+        await released;
+        return getFile.call(this);
+      };
+    });
+    await page.getByRole('switch', { name: 'Mono' }).click();
+    return async () => {
+      await expect(timecode(page)).toHaveText('0:01.20');
+      await page.evaluate(() => (globalThis as unknown as { __releaseReload(): void }).__releaseReload());
+      await expect(timecode(page)).not.toHaveText('0:01.20');
+    };
+  }
+
+  test('a Saved loop picked meanwhile stays the Loop region', async ({ page }) => {
+    await openSeededSong(page, true);
+    await saveLoop(page).click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Precision' }).click();
+    await setLoopStart(page, '0.25');
+    await saveLoop(page).click();
+    await page.keyboard.press('Escape');
+
+    const release = await holdMonoReload(page);
+    await row(page, 'Loop 1').click();
+    await release();
+
+    await expect(timecode(page)).toHaveText('0:00.50');
+    await expect(page.getByLabel('Loop start in seconds')).toHaveValue('0.50');
+    await expect(row(page, 'Loop 1')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/^Loop region differs from/)).toHaveCount(0);
+  });
+
+  test('every other change made meanwhile stays, and is what plays', async ({ page }) => {
+    await openSeededSong(page, true);
+    await page.getByRole('button', { name: 'Precision' }).click();
+    const tempo = page.getByRole('slider', { name: /tempo/i });
+    const level = page.locator('.stem-card').first().getByRole('slider');
+    const mute = page.getByRole('button', { name: 'Mute' }).last();
+    await loopToggle(page).click();
+
+    const release = await holdMonoReload(page);
+    await loopToggle(page).click();
+    await page.getByLabel('Loop end in seconds').fill('0.75');
+    await tempo.fill('0.7');
+    await level.fill('0.4');
+    await mute.click();
+    await release();
+
+    await expect(timecode(page)).toHaveText('0:00.50');
+    await expect(loopToggle(page)).toHaveText(/Loop on/);
+    await expect(page.getByLabel('Loop end in seconds')).toHaveValue('0.75');
+    await expect(tempo).toHaveValue('0.7');
+    await expect(level).toHaveValue('0.4');
+    await expect(mute).toHaveAttribute('aria-pressed', 'true');
+    expect((await storedSong(page)).practice).toMatchObject({
+      tempo: 0.7,
+      loop: { startSec: 0.5, endSec: 0.75 },
+      loopEnabled: true,
+      stems: { vocals: { gain: 0.4 }, other: { muted: true } },
+    });
+
+    // Long enough to run past 0.75 s, had the reloaded Song not known of it.
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    const furthest = await page.evaluate(async () => {
+      let max = 0;
+      for (const end = performance.now() + 1500; performance.now() < end;) {
+        await new Promise(requestAnimationFrame);
+        max = Math.max(max, Number(document.querySelector('.dock-timecode-now')!.textContent!.split(':')[1]));
+      }
+      return max;
+    });
+    expect(furthest).toBeGreaterThan(0.6);
+    expect(furthest).toBeLessThanOrEqual(0.76);
+  });
 });
 
 test.describe('on a phone', () => {
