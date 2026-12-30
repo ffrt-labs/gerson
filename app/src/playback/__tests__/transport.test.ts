@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { ROLES, type Role } from '../../domain/types.ts';
 import { createTransport, createTransportEngine, type GainLike, type StretchLike } from '../transport.ts';
 import type { ScheduleAnchor } from '../anchor.ts';
+import { takeTimeAt, type TakeTiming } from '../takeTimeline.ts';
 
 // A faithful-enough reimplementation of signalsmith-stretch's own
 // schedule() merge (see node_modules/signalsmith-stretch/SignalsmithStretch.mjs,
@@ -378,6 +379,122 @@ describe('getPosition — main-thread arithmetic, no worklet round-trip', () => 
   });
 });
 
+describe('a Take alongside the Stems', () => {
+  const timing: TakeTiming = { tempo: 0.5, startSec: 4, shiftSec: 0.03 };
+
+  function setup() {
+    const nodes = fourNodes();
+    const gains = fourGains();
+    const clock = { t: 0 };
+    const engine = createTransportEngine(nodes, gains, () => clock.t);
+    const take = { node: new SimulatedStretchNode(), gain: fakeGain() };
+    // Once everything scheduled has landed, the Take's node must be exactly
+    // where the Stems' own timelines say it should be.
+    const expectInSync = (current: TakeTiming = timing) => {
+      const at = clock.t + 0.2;
+      expect(take.node.positionAt(at)).toBeCloseTo(takeTimeAt(nodes.vocals.positionAt(at), current), 9);
+    };
+    return { nodes, gains, clock, engine, take, expectInSync };
+  }
+
+  it('stays in sync through play, tempo changes, seeks and pauses', () => {
+    const { clock, engine, take, expectInSync } = setup();
+    engine.attachTake(take.node, take.gain, timing);
+    expectInSync();
+    const steps = [
+      () => engine.play(),
+      () => engine.setRate(0.5),
+      () => engine.setRate(2),
+      () => engine.seek(1),
+      () => engine.pause(),
+      () => engine.seek(6),
+      () => engine.play(),
+      () => engine.setRate(1.3),
+    ];
+    for (const step of steps) {
+      clock.t += 1.7;
+      step();
+      expectInSync();
+    }
+  });
+
+  it('joins in sync mid-playback without touching the Stems', () => {
+    const { nodes, clock, engine, take, expectInSync } = setup();
+    engine.setRate(0.8);
+    engine.play();
+    clock.t += 7.3;
+    const before = ROLES.map(role => nodes[role].scheduleCalls.length);
+    engine.attachTake(take.node, take.gain, timing);
+    expectInSync();
+    expect(ROLES.map(role => nodes[role].scheduleCalls.length)).toEqual(before);
+  });
+
+  it('joins correctly right after a change that has not landed yet', () => {
+    const { clock, engine, take, expectInSync } = setup();
+    engine.play();
+    clock.t += 3;
+    engine.seek(20);
+    engine.attachTake(take.node, take.gain, timing);
+    expectInSync();
+  });
+
+  it('gets the Stems\' loop in its own time, and joins inside it after wraps', () => {
+    const { clock, engine, take } = setup();
+    engine.seek(5);
+    engine.setLoop({ startSec: 5, endSec: 7 });
+    engine.play();
+    clock.t += 9;
+    engine.attachTake(take.node, take.gain, timing);
+    const anchor = take.node.scheduleCalls.at(-1)!;
+    expect(anchor.loopStart).toBeCloseTo(takeTimeAt(5, timing), 9);
+    expect(anchor.loopEnd).toBeCloseTo(takeTimeAt(7, timing), 9);
+    expect(anchor.input).toBeCloseTo(takeTimeAt(engine.getPosition(anchor.output), timing), 9);
+    expect(anchor.input!).toBeLessThan(anchor.loopEnd);
+  });
+
+  it('setTakeShift moves only the Take', () => {
+    const { nodes, clock, engine, take, expectInSync } = setup();
+    engine.attachTake(take.node, take.gain, timing);
+    engine.play();
+    clock.t += 5;
+    const before = nodes.vocals.scheduleCalls.length;
+    engine.setTakeShift(0.08);
+    expectInSync({ ...timing, shiftSec: 0.08 });
+    expect(nodes.vocals.scheduleCalls).toHaveLength(before);
+    clock.t += 1;
+    engine.setRate(0.6);
+    expectInSync({ ...timing, shiftSec: 0.08 });
+  });
+
+  it('has its own level and mute, and is silenced by a solo', () => {
+    const { gains, engine, take } = setup();
+    engine.setTakeGain(0.7); // set before there is a Take: applies once there is
+    engine.attachTake(take.node, take.gain, timing);
+    expect(take.gain.gain.value).toBe(0.7);
+    engine.setTakeMuted(true);
+    expect(take.gain.gain.value).toBe(0);
+    expect(ROLES.map(role => gains[role].gain.value)).toEqual([1, 1, 1, 1]);
+    engine.setTakeMuted(false);
+    engine.setSolo('drums', true);
+    expect(take.gain.gain.value).toBe(0);
+    engine.setSolo('drums', false);
+    expect(take.gain.gain.value).toBe(0.7);
+  });
+
+  it('hears nothing more once detached', () => {
+    const { clock, engine, take } = setup();
+    engine.attachTake(take.node, take.gain, timing);
+    engine.play();
+    clock.t += 1;
+    engine.detachTake();
+    expect(take.node.scheduleCalls.at(-1)!.active).toBe(false);
+    const calls = take.node.scheduleCalls.length;
+    engine.seek(3);
+    engine.setTakeShift(0.5);
+    expect(take.node.scheduleCalls).toHaveLength(calls);
+  });
+});
+
 describe('createTransport — node setup', () => {
   // events, if given, records `addBuffers:<role>` in call order — used by
   // the sequencing test below to interleave against loadStem's own log.
@@ -526,5 +643,71 @@ describe('createTransport — node setup', () => {
       expect(fakeNodes[role].dropBuffers).toHaveBeenCalled();
       expect(fakeNodes[role].disconnect).toHaveBeenCalled();
     }
+  });
+
+  describe('setTake', () => {
+    const newTake = (value = 1) =>
+      ({ samples: new Float32Array([value, value]), tempo: 1, startSec: 0, shiftSec: 0 });
+
+    async function withTransport() {
+      const created: ReturnType<typeof makeFakeNode>[] = [];
+      const createNode = vi.fn(async () => {
+        const node = makeFakeNode(ROLES[created.length]);
+        created.push(node);
+        return node;
+      });
+      const loadStem = vi.fn(async () => ({ channels: [new Float32Array([1, 2])] }));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const transport = await createTransport(fakeAudioContext() as any, loadStem, false, createNode as any);
+      return { transport, created, createNode };
+    }
+
+    it('creates no node until there is a Take, then reuses one for every Take', async () => {
+      const { transport, created } = await withTransport();
+      await transport.setTake(null);
+      expect(created).toHaveLength(ROLES.length);
+
+      const first = newTake();
+      await transport.setTake(first);
+      expect(first.samples.buffer.byteLength).toBe(0); // transferred, not copied
+      await transport.setTake(newTake());
+      await transport.setTake(null);
+      expect(created).toHaveLength(ROLES.length + 1);
+
+      const node = created[ROLES.length];
+      expect(node.addBuffers).toHaveBeenCalledTimes(2);
+      // Emptied before every change, and nothing refilled it after the last.
+      expect(node.dropBuffers.mock.invocationCallOrder.at(-1)!)
+        .toBeGreaterThan(node.addBuffers.mock.invocationCallOrder.at(-1)!);
+      for (const stem of created.slice(0, ROLES.length)) {
+        expect(stem.addBuffers).toHaveBeenCalledTimes(1);
+        expect(stem.dropBuffers).not.toHaveBeenCalled();
+      }
+    });
+
+    it('loads only the last of several quick changes', async () => {
+      const { transport, created } = await withTransport();
+      await Promise.all([1, 2, 3].map(v => transport.setTake(newTake(v))));
+      expect(created[ROLES.length].addBuffers).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a failed load and still accepts the next Take', async () => {
+      const { transport, created, createNode } = await withTransport();
+      createNode.mockRejectedValueOnce(new Error('no memory'));
+      await expect(transport.setTake(newTake())).rejects.toThrow('no memory');
+      await transport.setTake(newTake());
+      expect(created[ROLES.length].addBuffers).toHaveBeenCalledTimes(1);
+    });
+
+    it('dispose() releases the Take, and one set afterwards is ignored', async () => {
+      const { transport, created } = await withTransport();
+      await transport.setTake(newTake());
+      await transport.dispose();
+      const node = created[ROLES.length];
+      expect(node.dropBuffers).toHaveBeenCalled();
+      expect(node.disconnect).toHaveBeenCalled();
+      await transport.setTake(newTake());
+      expect(node.addBuffers).toHaveBeenCalledTimes(1);
+    });
   });
 });
