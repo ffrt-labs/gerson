@@ -49,3 +49,12 @@ export async function openSeededSong(page: Page, loopEnabled = false) {
   }, { id: SONG_ID, loopEnabled });
   await page.goto(`/player/${SONG_ID}`);
 }
+
+/** The seeded Song as it is stored now. */
+export function storedSong(page: Page): Promise<Song> {
+  return page.evaluate(async id => {
+    const path = '/src/storage/db.ts';
+    const { getSong } = await import(/* @vite-ignore */ path);
+    return getSong(id);
+  }, SONG_ID);
+}
