@@ -113,12 +113,14 @@ function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onTypeName, on
             onClick={() => onPick(loop)}
           >
             <span className="saved-loop-heading">
+              {/* An icon, not a badge: a badge took the room the name needs.
+                  aria-pressed says it to a screen reader. */}
+              {picked && <span className="icon saved-loop-picked-icon" aria-hidden="true">check_circle</span>}
               <span className="saved-loop-name">{loop.name}</span>{' '}
               {hasNote(loop) && <span className="legend legend--sm">Note</span>}
             </span>{' '}
             {times}
           </button>
-          {picked && <span className="badge badge--loop">Picked</span>}
           <div className="saved-loop-actions">
             <button
               type="button"

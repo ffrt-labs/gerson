@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { caption, dragLane, loopToggle, panel, row, rows, saveLoop } from './playerPage.ts';
+import { caption, dragLane, loopStart, loopToggle, panel, row, rows, saveLoop } from './playerPage.ts';
 import { openSeededSong } from './seedSong.ts';
 
 // Deleting a Saved loop, and the notice that takes back a lost one. The
@@ -10,6 +10,7 @@ const SEEDED = /0:00\.50.*0:01\.50/;
 
 const deleteButton = (page: Page, name: string) => page.getByRole('button', { name: `Delete ${name}` });
 const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'Undo' });
+const clearButton = (page: Page) => page.getByRole('button', { name: 'Clear the loop' });
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo' });
 
 test('deleting the picked Saved loop keeps its region looping, and Undo picks it again', async ({ page }) => {
@@ -108,6 +109,39 @@ test('a saved Loop region typed back in as it is shown is not lost', async ({ pa
   await row(page, 'Fill').click();
   await expect(caption(page)).toHaveText(SEEDED);
   await expect(notice(page)).toHaveCount(0);
+});
+
+test('clearing an unsaved Loop region offers it back', async ({ page }) => {
+  await openSeededSong(page, true);
+  await page.getByRole('button', { name: 'Precision' }).click();
+  await clearButton(page).click();
+  await expect(caption(page)).toHaveCount(0);
+  await expect(notice(page)).toContainText('Loop cleared');
+
+  await undo(page).click();
+  await expect(caption(page)).toHaveText(SEEDED);
+  await expect(loopToggle(page)).toHaveText(/Loop on/);
+  await page.reload();
+  await expect(caption(page)).toHaveText(SEEDED);
+});
+
+test('clearing a Saved loop loses nothing, but clearing an adjusted one does', async ({ page }) => {
+  await openSeededSong(page, true);
+  await saveLoop(page, 'Fill');
+  await page.getByRole('button', { name: 'Precision' }).click();
+  await clearButton(page).click();
+  await expect(caption(page)).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
+
+  await row(page, 'Fill').click();
+  await loopStart(page).fill('0.7');
+  await clearButton(page).click();
+  await expect(notice(page)).toContainText('Loop cleared');
+  // The Saved loop it was adjusted from is the picked one again.
+  await undo(page).click();
+  await expect(caption(page)).toHaveText(/0:00\.70/);
+  await expect(row(page, 'Fill')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(page, 'Fill')).toContainText('0:00.50');
 });
 
 test('resizing, moving and nudging an unsaved Loop region is no replacement', async ({ page }) => {

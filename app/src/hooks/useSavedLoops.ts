@@ -24,7 +24,7 @@ interface UseSavedLoopsOptions {
   // Practice state, and Saved loops are not.
   region: LoopRegion | null;
   loopEnabled: boolean;
-  onSetRegion: (region: LoopRegion, loopEnabled: boolean) => void;
+  onSetRegion: (region: LoopRegion | null, loopEnabled: boolean) => void;
   onSeek: (seconds: number) => void;
 }
 
@@ -37,7 +37,7 @@ export function useSavedLoops({ song, region, loopEnabled, onSetRegion, onSeek }
   const [savedLoops, setSavedLoops] = useState<SavedLoops>(NO_SAVED_LOOPS);
   // The Saved loop whose name field is open.
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  // The last deletion or replacement, while it can still be taken back.
+  // The last loss, while it can still be taken back.
   const [notice, setNotice] = useState<(NoticeContent & { undo: LoopUndo }) | null>(null);
 
   /** Starts over with what a Song that has just been opened has stored. */
@@ -69,12 +69,11 @@ export function useSavedLoops({ song, region, loopEnabled, onSetRegion, onSeek }
 
   const dismissNotice = useCallback(() => setNotice(null), []);
 
-  // What replacing the Loop region now would lose, or null: losing a saved
-  // one is no loss. Only for a region that takes its place, never for one
-  // that adjusts it.
-  const lostByReplacing = useCallback((): LoopUndo | null => (
+  // What replacing or clearing the Loop region now would lose, or null:
+  // losing a saved one is no loss. Never for a change that only adjusts it.
+  const unsavedRegion = useCallback((): LoopUndo | null => (
     isUnsavedRegion(savedLoops, region)
-      ? { kind: 'replaced', region, loopEnabled, pickedId: savedLoops.pickedId }
+      ? { kind: 'region', region, loopEnabled, pickedId: savedLoops.pickedId }
       : null
   ), [savedLoops, region, loopEnabled]);
 
@@ -96,21 +95,29 @@ export function useSavedLoops({ song, region, loopEnabled, onSetRegion, onSeek }
       if (drawing) offerReplaced(drawnOverRef.current);
       return;
     }
-    if (drawing && step === 'start') drawnOverRef.current = lostByReplacing();
+    if (drawing && step === 'start') drawnOverRef.current = unsavedRegion();
     onSetRegion(dragged, true);
     if (drawing) change(unpickSavedLoop);
-  }, [offerReplaced, lostByReplacing, onSetRegion, change]);
+  }, [offerReplaced, unsavedRegion, onSetRegion, change]);
 
-  const unpick = useCallback(() => change(unpickSavedLoop), [change]);
+  // Clearing turns looping off too: leaving it on with nothing to repeat
+  // would show an engaged Loop button governing nothing. No region is left
+  // to compare with a Saved loop, so it un-picks as well.
+  const clearRegion = useCallback(() => {
+    const lost = unsavedRegion();
+    if (lost) offerUndo('Loop cleared', lost);
+    onSetRegion(null, false);
+    change(unpickSavedLoop);
+  }, [unsavedRegion, offerUndo, onSetRegion, change]);
 
   // Play and pause are left as they are: a playing Song carries on from the
   // loop's start, a paused one waits there.
   const pick = useCallback((loop: SavedLoop) => {
-    offerReplaced(lostByReplacing());
+    offerReplaced(unsavedRegion());
     onSetRegion({ startSec: loop.startSec, endSec: loop.endSec }, true);
     onSeek(loop.startSec);
     change(current => pickSavedLoop(current, loop.id));
-  }, [offerReplaced, lostByReplacing, onSetRegion, onSeek, change]);
+  }, [offerReplaced, unsavedRegion, onSetRegion, onSeek, change]);
 
   // The Loop region is left alone: if this was the picked Saved loop, its
   // region goes on looping, unsaved.
@@ -127,7 +134,7 @@ export function useSavedLoops({ song, region, loopEnabled, onSetRegion, onSeek }
   const undoLost = useCallback(() => {
     if (!notice) return;
     const { undo } = notice;
-    if (undo.kind === 'replaced') {
+    if (undo.kind === 'region') {
       onSetRegion(undo.region, undo.loopEnabled);
       change(current => pickSavedLoop(current, undo.pickedId));
     } else {
@@ -170,7 +177,7 @@ export function useSavedLoops({ song, region, loopEnabled, onSetRegion, onSeek }
     save,
     dragRegion,
     pick,
-    unpick,
+    clearRegion,
     remove,
     undoLost,
     updateToRegion,

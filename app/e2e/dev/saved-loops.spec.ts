@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { differs, loopEnd, loopStart, loopToggle, nameField, row, rows, saveButton, saveLoop, timecode } from './playerPage.ts';
+import { caption, differs, loopEnd, loopStart, loopToggle, nameField, row, rows, saveButton, saveLoop, timecode } from './playerPage.ts';
 import { openSeededSong, storedSong } from './seedSong.ts';
 
 // Saved loops in the real Player. The seeded Song predates them: it has a
@@ -72,6 +72,37 @@ test('S is listed with the other shortcuts', async ({ page }) => {
   await expect(saveButton(page)).toHaveText(/Save loop\s*S$/);
   await page.getByRole('button', { name: 'Precision' }).click();
   await expect(page.getByText(/^Space play/)).toHaveText(/ · L loop · S save loop · /);
+});
+
+test('the shortcuts work right after a slider is used, and the arrows still move it', async ({ page }) => {
+  await openSeededSong(page, true);
+  const tempo = page.locator('.dock input[type="range"]').first();
+  await tempo.focus();
+  const before = Number(await tempo.inputValue());
+  await page.keyboard.press('ArrowRight');
+  expect(Number(await tempo.inputValue())).toBeGreaterThan(before);
+  // The arrows moved the slider alone, not the Loop region with it.
+  await expect(caption(page)).toHaveText(/0:00\.50.*0:01\.50/);
+
+  await page.keyboard.press('l');
+  await expect(loopToggle(page)).toHaveText(/Loop$/);
+  await page.keyboard.press('s');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(nameField(page)).toHaveValue('Loop 1');
+});
+
+test('the picked Saved loop shows as much of its name as the others', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await openSeededSong(page, true);
+  await saveLoop(page, 'Bass walk-up');
+  await page.getByRole('textbox', { name: /Note/ }).fill('Key: E minor');
+  await expect(row(page, 'Bass walk-up')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(page, 'Bass walk-up')).toContainText('Note');
+
+  const name = page.locator('.saved-loop--picked .saved-loop-name');
+  expect(await name.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Being picked is not shown by colour alone.
+  await expect(page.locator('.saved-loop--picked .saved-loop-picked-icon')).toBeVisible();
 });
 
 test('a Saved loop can be renamed later', async ({ page }) => {
