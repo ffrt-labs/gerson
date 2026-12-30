@@ -253,7 +253,7 @@ export function PrecisionDrawer({
           </p>
           {/* The hints must not lie — every binding here is bound in Player. */}
           <span className="legend legend--sm precision-shortcuts">
-            Space play · [ ] set A B · L loop · arrows nudge · 1–4 mute
+            Space play · [ ] set A B · L loop · S save loop · arrows nudge · 1–4 mute
           </span>
         </div>
       </div>

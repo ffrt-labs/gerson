@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from 'react';
+import type { LoopRegion, SavedLoop, SavedLoops } from '../domain/types.ts';
+import { pickedSavedLoop, sortSavedLoops } from '../library/savedLoops.ts';
+import { formatTimecode } from '../format/units.ts';
+
+interface SavedLoopsPanelProps {
+  savedLoops: SavedLoops;
+  loop: LoopRegion | null;
+  // The Saved loop whose name is being typed. Owned by the Player, because
+  // saving with S opens the new one's name field from outside this panel.
+  renamingId: string | null;
+  onSave: () => void;
+  onPick: (loop: SavedLoop) => void;
+  onRename: (id: string, name: string) => void;
+  onRenamingChange: (id: string | null) => void;
+}
+
+function NameField({ loop, onDone }: {
+  loop: SavedLoop;
+  onDone: (name: string | null, byKeyboard: boolean) => void;
+}) {
+  const [draft, setDraft] = useState(loop.name);
+  // Enter and Escape both leave through blur, so there is one way out.
+  const exitRef = useRef<'Enter' | 'Escape' | null>(null);
+
+  return (
+    <input
+      className="saved-loop-name-input"
+      value={draft}
+      autoFocus
+      aria-label={`Name of ${loop.name}`}
+      onFocus={e => e.target.select()}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={() => onDone(exitRef.current === 'Escape' ? null : draft, exitRef.current !== null)}
+      onKeyDown={e => {
+        if ((e.key !== 'Enter' && e.key !== 'Escape') || e.nativeEvent.isComposing) return;
+        // Focus moves to the row's own button before the key is done, and
+        // an Enter arriving there would pick the loop.
+        e.preventDefault();
+        exitRef.current = e.key;
+        e.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onRenamingChange }: {
+  loop: SavedLoop;
+  picked: boolean;
+  renaming: boolean;
+  onPick: (loop: SavedLoop) => void;
+  onRename: (id: string, name: string) => void;
+  onRenamingChange: (id: string | null) => void;
+}) {
+  const pickRef = useRef<HTMLButtonElement>(null);
+  const refocusRef = useRef(false);
+
+  // Finishing a name from the keyboard leaves focus on its row; clicking
+  // away from the field leaves focus where the click put it.
+  useEffect(() => {
+    if (renaming || !refocusRef.current) return;
+    refocusRef.current = false;
+    pickRef.current?.focus();
+  }, [renaming]);
+
+  const times = (
+    <span className="saved-loop-times mono">
+      {formatTimecode(loop.startSec)}
+      <span className="icon saved-loop-arrow" role="img" aria-label="to">arrow_forward</span>
+      {formatTimecode(loop.endSec)}
+    </span>
+  );
+
+  return (
+    <li className={`saved-loop${picked ? ' saved-loop--picked' : ''}`}>
+      {renaming ? (
+        <div className="saved-loop-text">
+          <NameField
+            loop={loop}
+            onDone={(name, byKeyboard) => {
+              if (name !== null) onRename(loop.id, name);
+              refocusRef.current = byKeyboard;
+              onRenamingChange(null);
+            }}
+          />
+          {times}
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            ref={pickRef}
+            className="saved-loop-pick saved-loop-text"
+            aria-pressed={picked}
+            title={loop.name}
+            onClick={() => onPick(loop)}
+          >
+            <span className="saved-loop-name">{loop.name}</span>{' '}
+            {times}
+          </button>
+          {picked && <span className="badge badge--loop">Picked</span>}
+          <button
+            type="button"
+            className="btn btn--ghost btn--icon saved-loop-rename"
+            aria-label={`Rename ${loop.name}`}
+            onClick={() => onRenamingChange(loop.id)}
+          >
+            <span className="icon" aria-hidden="true">edit</span>
+          </button>
+        </>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The Song's Saved loops: the button that keeps the current Loop region, and
+ * every one kept so far. It sits directly under the waveform stage, whose
+ * caption and lane show the region it saves.
+ */
+export function SavedLoopsPanel({
+  savedLoops,
+  loop,
+  renamingId,
+  onSave,
+  onPick,
+  onRename,
+  onRenamingChange,
+}: SavedLoopsPanelProps) {
+  const picked = pickedSavedLoop(savedLoops, loop);
+
+  return (
+    <section className="saved-loops" aria-label="Saved loops">
+      <header className="saved-loops-header">
+        <span className="legend">Saved loops</span>
+        <button
+          type="button"
+          className="btn btn--secondary btn--dense saved-loops-save"
+          aria-keyshortcuts="S"
+          disabled={!loop}
+          onClick={onSave}
+        >
+          <span className="icon" aria-hidden="true">add</span>
+          Save loop
+          <span className="mono saved-loops-key" aria-hidden="true">S</span>
+        </button>
+      </header>
+
+      {savedLoops.loops.length === 0 ? (
+        <p className="saved-loops-empty">
+          {loop ? 'Save the loop region to come back to it later.' : 'Set a loop region to save it here.'}
+        </p>
+      ) : (
+        <ul className="saved-loops-list">
+          {sortSavedLoops(savedLoops.loops).map(saved => (
+            <SavedLoopRow
+              key={saved.id}
+              loop={saved}
+              picked={saved.id === picked?.id}
+              renaming={saved.id === renamingId}
+              onPick={onPick}
+              onRename={onRename}
+              onRenamingChange={onRenamingChange}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
