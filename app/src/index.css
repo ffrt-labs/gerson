@@ -508,6 +508,97 @@
   margin-left: calc(-1 * var(--space-3));
 }
 
+/* A long name gives way before the "Note" beside it does. */
+.saved-loop-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  max-width: 100%;
+}
+
+/* The result hangs below the button, over whatever is there, so showing it
+   moves nothing. */
+.copy-notes {
+  position: relative;
+  margin-left: auto;
+}
+
+.copy-notes + .saved-loops-save {
+  margin-left: 0;
+}
+
+.copy-notes-result {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-control);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.copy-notes-result .icon {
+  font-size: 16px;
+  color: var(--accent);
+}
+
+.copy-notes-result--failed .icon {
+  color: var(--danger);
+}
+
+/* ── Note ────────────────────────────────────────────────────────────── */
+
+.note {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.note-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.note-loop-name {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-text {
+  width: 100%;
+  min-height: 72px;
+  padding: var(--space-4) var(--space-5);
+  overflow: auto;
+  resize: vertical;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre;
+}
+
+.note-text::placeholder {
+  color: var(--text-tertiary);
+}
+
+.note-text:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
 /* ── Stem cards ──────────────────────────────────────────────────────── */
 
 .stem-grid-legend {
@@ -1891,6 +1982,10 @@
     min-height: var(--tap-default);
   }
 
+  .copy-notes-button {
+    min-height: var(--tap-default);
+  }
+
   .saved-loop-rename,
   .saved-loop-delete {
     width: var(--tap-default);
@@ -1898,7 +1993,8 @@
   }
 
   /* 16px is the smallest text iOS focuses without zooming the page in. */
-  .saved-loop-name-input {
+  .saved-loop-name-input,
+  .note-text {
     font-size: var(--text-lg);
   }
 

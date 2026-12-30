@@ -40,6 +40,7 @@ export interface SavedLoop {
   name: string;
   startSec: number;
   endSec: number;
+  note?: string; // the user's own text, exactly as typed; absent until one is written
 }
 
 export interface SavedLoops {

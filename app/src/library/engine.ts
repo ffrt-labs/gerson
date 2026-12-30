@@ -1,6 +1,6 @@
 /**
- * Song management: rename, delete, and saves of the practice state and Saved
- * loops. All of them re-fetch the Song from IndexedDB rather than trusting a
+ * Song management: open, rename, delete, and saves of the practice state,
+ * Saved loops and Notes. All of them re-fetch the Song from IndexedDB rather than trusting a
  * caller-supplied copy, matching the read-fresh convention the separation
  * engine uses for its own catalogue mutations.
  */
@@ -8,6 +8,8 @@
 import type { PracticeState, SavedLoops, Song } from '../domain/types.ts';
 import { getSong, putSong, deleteSong as deleteSongRow } from '../storage/db.ts';
 import { deleteSongBytes } from '../storage/opfs.ts';
+import { dropNoteDraft, keepNoteDraft, noteDrafts } from './noteDrafts.ts';
+import { writeNote } from './notes.ts';
 import { NO_SAVED_LOOPS } from './savedLoops.ts';
 import { normalizeTitle } from './title.ts';
 
@@ -20,18 +22,48 @@ import { normalizeTitle } from './title.ts';
 // Song (tempo, Saved loops, title) can't undo each other either.
 let songQueue: Promise<unknown> = Promise.resolve();
 
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const result = songQueue.then(task);
+  // Keep the chain alive even if this call failed — a rejection must not
+  // wedge every subsequent save.
+  songQueue = result.catch(() => {});
+  return result;
+}
+
 // `change` returning null means there is nothing to write.
 function updateSong(id: string, change: (song: Song) => Song | null): Promise<Song | null> {
-  const result = songQueue.then(async () => {
+  return enqueue(async () => {
     const song = await getSong(id);
     const updated = song ? change(song) : null;
     if (updated) await putSong(updated);
     return updated;
   });
-  // Keep the chain alive even if this call failed — a rejection must not
-  // wedge every subsequent save.
-  songQueue = result.catch(() => {});
-  return result;
+}
+
+/**
+ * Reads a Song to open it, once every change already made to it is stored,
+ * and puts back any Note text that a closing page left unwritten.
+ */
+export function openSong(id: string, storage: Storage = localStorage): Promise<Song | undefined> {
+  return enqueue(async () => {
+    const song = await getSong(id);
+    const drafts = noteDrafts(id, storage);
+    if (!song || drafts.length === 0) return song;
+
+    const savedLoops = drafts.reduce(
+      (saved, { loopId, note }) => writeNote(saved, loopId, note),
+      song.savedLoops ?? NO_SAVED_LOOPS,
+    );
+    const recovered: Song = { ...song, savedLoops };
+    try {
+      await putSong(recovered);
+      for (const { loopId, note } of drafts) dropNoteDraft(id, loopId, note, storage);
+    } catch (e) {
+      // The drafts stay for the next time; the Song can still be opened.
+      console.warn('[library] could not store recovered Notes', e);
+    }
+    return recovered;
+  });
 }
 
 /**
@@ -61,6 +93,22 @@ export function updateSavedLoops(
   change: (saved: SavedLoops) => SavedLoops,
 ): Promise<Song | null> {
   return updateSong(id, song => ({ ...song, savedLoops: change(song.savedLoops ?? NO_SAVED_LOOPS) }));
+}
+
+/**
+ * Saves one Saved loop's Note as it now reads. Safe to call on every
+ * keystroke, and the text survives the page closing straight after.
+ */
+export async function saveNote(
+  id: string,
+  loopId: string,
+  note: string,
+  storage: Storage = localStorage,
+): Promise<Song | null> {
+  keepNoteDraft(id, loopId, note, storage);
+  const updated = await updateSavedLoops(id, saved => writeNote(saved, loopId, note));
+  dropNoteDraft(id, loopId, note, storage);
+  return updated;
 }
 
 /**

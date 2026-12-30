@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LoopRegion, SavedLoop, SavedLoops } from '../domain/types.ts';
 import { sortSavedLoops } from '../library/savedLoops.ts';
+import { hasNote } from '../library/notes.ts';
 import { formatTimecode } from '../format/units.ts';
 
 interface SavedLoopsPanelProps {
@@ -10,6 +11,8 @@ interface SavedLoopsPanelProps {
   // The Saved loop whose name is being typed. Owned by the Player, because
   // saving with S opens the new one's name field from outside this panel.
   renamingId: string | null;
+  // More for the header, beside the save button.
+  actions?: ReactNode;
   onSave: () => void;
   onPick: (loop: SavedLoop) => void;
   onRename: (id: string, name: string) => void;
@@ -98,7 +101,10 @@ function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onRenamingChan
             title={loop.name}
             onClick={() => onPick(loop)}
           >
-            <span className="saved-loop-name">{loop.name}</span>{' '}
+            <span className="saved-loop-heading">
+              <span className="saved-loop-name">{loop.name}</span>{' '}
+              {hasNote(loop) && <span className="legend legend--sm">Note</span>}
+            </span>{' '}
             {times}
           </button>
           {picked && <span className="badge badge--loop">Picked</span>}
@@ -134,6 +140,7 @@ export function SavedLoopsPanel({
   pickedId,
   loop,
   renamingId,
+  actions,
   onSave,
   onPick,
   onRename,
@@ -146,6 +153,7 @@ export function SavedLoopsPanel({
     <section className="saved-loops" aria-label="Saved loops" ref={panelRef} tabIndex={-1}>
       <header className="saved-loops-header">
         <span className="legend">Saved loops</span>
+        {actions}
         <button
           type="button"
           className="btn btn--secondary btn--dense saved-loops-save"
