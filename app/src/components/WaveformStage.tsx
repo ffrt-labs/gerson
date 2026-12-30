@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import type { LoopRegion } from '../domain/types.ts';
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import type { LoopRegion, SavedLoop } from '../domain/types.ts';
 import { useElementWidth } from '../hooks/useElementWidth.ts';
 import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio.ts';
 import { useCompactLayout } from '../hooks/useCompactLayout.ts';
 import { WaveformCanvas } from './WaveformCanvas.tsx';
 import { WaveformOverlay } from './WaveformOverlay.tsx';
 import { LoopLane } from './LoopLane.tsx';
+import { SavedLoopBars } from './SavedLoopBars.tsx';
 import { WAVE_NEUTRAL } from '../waveform/colors.ts';
 import { rulerTicks } from '../waveform/ruler.ts';
 import { formatClock, formatTimecode, formatLengthSec } from '../format/units.ts';
@@ -20,12 +21,16 @@ import {
   minVisibleDurationSec,
 } from '../waveform/viewport.ts';
 import { secondsAtX, playheadX } from '../waveform/geometry.ts';
+import { revealSavedLoop } from '../waveform/savedLoopBars.ts';
 
 export const STAGE_WAVEFORM_HEIGHT_PX = 316;
 // Design 2d: on a phone the waveform is a strip, not a stage — the screen
 // has to fit the stem grid and the transport as well.
 export const STAGE_WAVEFORM_HEIGHT_COMPACT_PX = 96;
 export const STAGE_RULER_HEIGHT_PX = 26;
+// A Saved loop's bar: this tall, and never narrower. A finger needs more.
+const SAVED_LOOP_BAR_PX = 24;
+const SAVED_LOOP_BAR_COMPACT_PX = 32;
 
 // One tick per this many seconds along the ruler, matching the design's
 // fit-the-song spacing. Fixed rather than adaptive: at any zoom the ruler is
@@ -57,6 +62,9 @@ interface WaveformStageProps {
   loop: LoopRegion | null;
   loopEnabled: boolean;
   onChangeLoop: (region: LoopRegion) => void;
+  savedLoops: SavedLoop[];
+  pickedLoopId: string | null;
+  onPickLoop: (loop: SavedLoop) => void;
   onLoopDrawn: () => void;
 }
 
@@ -70,10 +78,11 @@ interface DragState {
 
 /**
  * The waveform stage (design 1a): a caption row carrying the loop readout
- * and the view controls, over a well holding three bands — the interactive
- * loop lane, the full-mix waveform, and the time ruler.
+ * and the view controls, over a well holding the Saved loop bars, if there
+ * are any, and three bands — the interactive loop lane, the full-mix
+ * waveform, and the time ruler.
  *
- * Owns the viewport (§5.1 zoom, §5.2 pan/follow) for all three: Ctrl+wheel
+ * Owns the viewport (§5.1 zoom, §5.2 pan/follow) for all of them: Ctrl+wheel
  * or a trackpad pinch zooms centred on the pointer, plain wheel scroll and
  * click-drag pan, and a plain click seeks. The single mix waveform replaces
  * the four stacked stem rows — per-stem waveforms now live on the stem
@@ -88,6 +97,9 @@ export function WaveformStage({
   loop,
   loopEnabled,
   onChangeLoop,
+  savedLoops,
+  pickedLoopId,
+  onPickLoop,
   onLoopDrawn,
 }: WaveformStageProps) {
   const [containerRef, widthPx] = useElementWidth<HTMLDivElement>();
@@ -235,6 +247,15 @@ export function WaveformStage({
     );
   };
 
+  const savedLoopBarPx = compact ? SAVED_LOOP_BAR_COMPACT_PX : SAVED_LOOP_BAR_PX;
+  const revealLoop = useCallback((saved: SavedLoop) => {
+    const minBarSec = widthPx > 0 ? (savedLoopBarPx / widthPx) * viewport.durationSec : 0;
+    const next = revealSavedLoop(viewport, saved, durationSec, minBarSec);
+    if (next === viewport) return;
+    setFollowing(false);
+    setViewport(next);
+  }, [viewport, widthPx, durationSec, savedLoopBarPx]);
+
   const ticks = rulerTicks(viewport, widthPx, RULER_INTERVAL_SEC);
   const playheadTickX = playheadX(position, viewport, widthPx);
   const loopLength = loop ? loop.endSec - loop.startSec : 0;
@@ -278,6 +299,16 @@ export function WaveformStage({
       </div>
 
       <div className="stage-well" ref={containerRef}>
+        <SavedLoopBars
+          loops={savedLoops}
+          pickedId={pickedLoopId}
+          viewport={viewport}
+          widthPx={widthPx}
+          durationSec={durationSec}
+          barSizePx={savedLoopBarPx}
+          onPick={onPickLoop}
+          onReveal={revealLoop}
+        />
         <LoopLane
           loop={loop}
           loopEnabled={loopEnabled}

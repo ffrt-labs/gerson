@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LoopRegion, SavedLoop, SavedLoops } from '../domain/types.ts';
-import { pickedSavedLoop, sortSavedLoops } from '../library/savedLoops.ts';
+import { sortSavedLoops } from '../library/savedLoops.ts';
 import { formatTimecode } from '../format/units.ts';
 
 interface SavedLoopsPanelProps {
   savedLoops: SavedLoops;
+  pickedId: string | null;
   loop: LoopRegion | null;
   // The Saved loop whose name is being typed. Owned by the Player, because
   // saving with S opens the new one's name field from outside this panel.
@@ -130,6 +131,7 @@ function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onRenamingChan
  */
 export function SavedLoopsPanel({
   savedLoops,
+  pickedId,
   loop,
   renamingId,
   onSave,
@@ -139,7 +141,6 @@ export function SavedLoopsPanel({
   onDelete,
 }: SavedLoopsPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
-  const picked = pickedSavedLoop(savedLoops, loop);
 
   return (
     <section className="saved-loops" aria-label="Saved loops" ref={panelRef} tabIndex={-1}>
@@ -168,7 +169,7 @@ export function SavedLoopsPanel({
             <SavedLoopRow
               key={saved.id}
               loop={saved}
-              picked={saved.id === picked?.id}
+              picked={saved.id === pickedId}
               renaming={saved.id === renamingId}
               onPick={onPick}
               onRename={onRename}

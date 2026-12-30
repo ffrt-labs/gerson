@@ -430,6 +430,9 @@ export function Player() {
     changeSavedLoops(saved => renameSavedLoop(saved, loopId, name));
   }, [changeSavedLoops]);
 
+  // What both the timeline and the panel highlight.
+  const pickedLoopId = pickedSavedLoop(savedLoops, practice.loop)?.id ?? null;
+
   const changeStemGain = useCallback((role: Role, value: number) => {
     sessionRef.current?.transport.setGain(role, value);
     persistPractice(withStemPatch(practice, role, { gain: value }));
@@ -598,11 +601,15 @@ export function Player() {
               loop={practice.loop}
               loopEnabled={practice.loopEnabled}
               onChangeLoop={changeLoop}
+              savedLoops={savedLoops.loops}
+              pickedLoopId={pickedLoopId}
+              onPickLoop={pickLoop}
               onLoopDrawn={offerReplacedLoop}
             />
 
             <SavedLoopsPanel
               savedLoops={savedLoops}
+              pickedId={pickedLoopId}
               loop={practice.loop}
               renamingId={renamingId}
               onSave={saveLoop}
