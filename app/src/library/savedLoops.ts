@@ -11,56 +11,56 @@ import { normalizeTitle } from './title.ts';
 export const NO_SAVED_LOOPS: SavedLoops = { loops: [], nextNumber: 1, pickedId: null };
 
 /** Changes only what `patch` names on one Saved loop. All else on it stays. */
-export function patchSavedLoop(saved: SavedLoops, id: string, patch: Partial<SavedLoop>): SavedLoops {
-  return { ...saved, loops: saved.loops.map(loop => (loop.id === id ? { ...loop, ...patch } : loop)) };
+export function patchSavedLoop(savedLoops: SavedLoops, id: string, patch: Partial<SavedLoop>): SavedLoops {
+  return { ...savedLoops, loops: savedLoops.loops.map(loop => (loop.id === id ? { ...loop, ...patch } : loop)) };
 }
 
 /** Keeps `region` under an automatic name, and counts it as picked. */
-export function addSavedLoop(saved: SavedLoops, region: LoopRegion, id: string): SavedLoops {
+export function addSavedLoop(savedLoops: SavedLoops, region: LoopRegion, id: string): SavedLoops {
   const loop: SavedLoop = {
     id,
-    name: `Loop ${saved.nextNumber}`,
+    name: `Loop ${savedLoops.nextNumber}`,
     startSec: region.startSec,
     endSec: region.endSec,
   };
-  return { loops: [...saved.loops, loop], nextNumber: saved.nextNumber + 1, pickedId: id };
+  return { loops: [...savedLoops.loops, loop], nextNumber: savedLoops.nextNumber + 1, pickedId: id };
 }
 
 /** Renames one Saved loop. A blank name keeps the one it has. */
-export function renameSavedLoop(saved: SavedLoops, id: string, name: string): SavedLoops {
+export function renameSavedLoop(savedLoops: SavedLoops, id: string, name: string): SavedLoops {
   const next = normalizeTitle(name);
-  return next === null ? saved : patchSavedLoop(saved, id, { name: next });
+  return next === null ? savedLoops : patchSavedLoop(savedLoops, id, { name: next });
 }
 
 /** Null picks none, for putting back how things were. */
-export function pickSavedLoop(saved: SavedLoops, id: string | null): SavedLoops {
-  return { ...saved, pickedId: id };
+export function pickSavedLoop(savedLoops: SavedLoops, id: string | null): SavedLoops {
+  return { ...savedLoops, pickedId: id };
 }
 
 /** For a Loop region that has nothing to do with the picked one any more. */
-export function unpickSavedLoop(saved: SavedLoops): SavedLoops {
-  return saved.pickedId === null ? saved : { ...saved, pickedId: null };
+export function unpickSavedLoop(savedLoops: SavedLoops): SavedLoops {
+  return savedLoops.pickedId === null ? savedLoops : { ...savedLoops, pickedId: null };
 }
 
 /** Moves one Saved loop to `region`. */
-export function updateSavedLoop(saved: SavedLoops, id: string, region: LoopRegion): SavedLoops {
-  return patchSavedLoop(saved, id, { startSec: region.startSec, endSec: region.endSec });
+export function updateSavedLoop(savedLoops: SavedLoops, id: string, region: LoopRegion): SavedLoops {
+  return patchSavedLoop(savedLoops, id, { startSec: region.startSec, endSec: region.endSec });
 }
 
-export function deleteSavedLoop(saved: SavedLoops, id: string): SavedLoops {
+export function deleteSavedLoop(savedLoops: SavedLoops, id: string): SavedLoops {
   return {
-    ...saved,
-    loops: saved.loops.filter(loop => loop.id !== id),
-    pickedId: saved.pickedId === id ? null : saved.pickedId,
+    ...savedLoops,
+    loops: savedLoops.loops.filter(loop => loop.id !== id),
+    pickedId: savedLoops.pickedId === id ? null : savedLoops.pickedId,
   };
 }
 
 /** Puts a deleted Saved loop back as it was, at `index`, and picks it again if `pick`. */
-export function restoreSavedLoop(saved: SavedLoops, loop: SavedLoop, index: number, pick: boolean): SavedLoops {
+export function restoreSavedLoop(savedLoops: SavedLoops, loop: SavedLoop, index: number, pick: boolean): SavedLoops {
   return {
-    ...saved,
-    loops: [...saved.loops.slice(0, index), loop, ...saved.loops.slice(index)],
-    pickedId: pick ? loop.id : saved.pickedId,
+    ...savedLoops,
+    loops: [...savedLoops.loops.slice(0, index), loop, ...savedLoops.loops.slice(index)],
+    pickedId: pick ? loop.id : savedLoops.pickedId,
   };
 }
 
@@ -69,9 +69,9 @@ export function restoreSavedLoop(saved: SavedLoops, loop: SavedLoop, index: numb
  * Loop region is adjusted, so the two may cover different times: see
  * `differsFromSaved`.
  */
-export function pickedSavedLoop(saved: SavedLoops, region: LoopRegion | null): SavedLoop | null {
+export function pickedSavedLoop(savedLoops: SavedLoops, region: LoopRegion | null): SavedLoop | null {
   if (!region) return null;
-  return saved.loops.find(loop => loop.id === saved.pickedId) ?? null;
+  return savedLoops.loops.find(loop => loop.id === savedLoops.pickedId) ?? null;
 }
 
 // Times are shown, and typed, in hundredths. Two that read the same count as

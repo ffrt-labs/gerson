@@ -40,7 +40,7 @@ function updateSong(id: string, change: (song: Song) => Song | null): Promise<So
   });
 }
 
-const WRITE_TEXT: Record<DraftKind, (saved: SavedLoops, loopId: string, text: string) => SavedLoops> = {
+const WRITE_TEXT: Record<DraftKind, (savedLoops: SavedLoops, loopId: string, text: string) => SavedLoops> = {
   note: writeNote,
   name: renameSavedLoop,
 };
@@ -57,7 +57,7 @@ export function openSong(id: string, storage: Storage = localStorage): Promise<S
     if (!song || drafts.length === 0) return song;
 
     const savedLoops = drafts.reduce(
-      (saved, { kind, loopId, text }) => WRITE_TEXT[kind](saved, loopId, text),
+      (current, { kind, loopId, text }) => WRITE_TEXT[kind](current, loopId, text),
       song.savedLoops ?? NO_SAVED_LOOPS,
     );
     const recovered: Song = { ...song, savedLoops };
@@ -97,7 +97,7 @@ export function savePractice(id: string, practice: PracticeState): Promise<Song 
  */
 export function updateSavedLoops(
   id: string,
-  change: (saved: SavedLoops) => SavedLoops,
+  change: (savedLoops: SavedLoops) => SavedLoops,
 ): Promise<Song | null> {
   return updateSong(id, song => {
     const current = song.savedLoops ?? NO_SAVED_LOOPS;
@@ -115,7 +115,7 @@ async function saveText(
   storage: Storage,
 ): Promise<Song | null> {
   const draftId = keepDraft(kind, id, loopId, text, storage);
-  const updated = await updateSavedLoops(id, saved => WRITE_TEXT[kind](saved, loopId, text));
+  const updated = await updateSavedLoops(id, savedLoops => WRITE_TEXT[kind](savedLoops, loopId, text));
   dropDraft(kind, id, loopId, draftId, storage);
   return updated;
 }

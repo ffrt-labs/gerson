@@ -7,7 +7,7 @@ import { formatTimecode } from '../format/units.ts';
 interface SavedLoopsPanelProps {
   savedLoops: SavedLoops;
   pickedId: string | null;
-  loop: LoopRegion | null;
+  region: LoopRegion | null; // the Loop region, which saving keeps
   // The Saved loop whose name is being typed. Owned by the Player, because
   // saving with S opens the new one's name field from outside this panel.
   renamingId: string | null;
@@ -151,7 +151,7 @@ function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onTypeName, on
 export function SavedLoopsPanel({
   savedLoops,
   pickedId,
-  loop,
+  region,
   renamingId,
   adjustedNotice,
   actions,
@@ -174,7 +174,7 @@ export function SavedLoopsPanel({
             type="button"
             className="btn btn--secondary btn--dense saved-loops-save"
             aria-keyshortcuts="S"
-            disabled={!loop}
+            disabled={!region}
             onClick={onSave}
           >
             <span className="icon" aria-hidden="true">add</span>
@@ -188,22 +188,22 @@ export function SavedLoopsPanel({
 
       {savedLoops.loops.length === 0 ? (
         <p className="saved-loops-empty">
-          {loop ? 'Save the loop region to come back to it later.' : 'Set a loop region to save it here.'}
+          {region ? 'Save the loop region to come back to it later.' : 'Set a loop region to save it here.'}
         </p>
       ) : (
         <ul className="saved-loops-list">
-          {sortSavedLoops(savedLoops.loops).map(saved => (
+          {sortSavedLoops(savedLoops.loops).map(loop => (
             <SavedLoopRow
-              key={saved.id}
-              loop={saved}
-              picked={saved.id === pickedId}
-              renaming={saved.id === renamingId}
+              key={loop.id}
+              loop={loop}
+              picked={loop.id === pickedId}
+              renaming={loop.id === renamingId}
               onPick={onPick}
               onRename={onRename}
               onTypeName={onTypeName}
               onRenamingChange={onRenamingChange}
-              onDelete={loop => {
-                onDelete(loop);
+              onDelete={deleted => {
+                onDelete(deleted);
                 // The row takes its focus with it. The panel gets it rather
                 // than the next row, where a held Enter would act again.
                 panelRef.current?.focus({ preventScroll: true });
