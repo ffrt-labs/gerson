@@ -231,6 +231,76 @@
   overflow: hidden;
 }
 
+/* Saved loops, over their part of the waveform. `clip`, not `hidden`: focusing
+   a bar outside the view must not scroll the row out of line with the lane. */
+.saved-loop-bars {
+  position: relative;
+  overflow: clip;
+  background: var(--surface-inset);
+}
+
+/* Amber, because amber means "loop" (tokens.css), but only at the edges: a
+   block of it is the Loop region. The thick edge is where the Saved loop
+   starts, which a widened short bar would not show otherwise. A name that does not fit wraps onto a second
+   line, which the bar hides; the zero-width first item is what lets it. */
+.saved-loop-bar {
+  position: absolute;
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--loop-border);
+  border-left: 3px solid var(--loop);
+  border-radius: var(--radius-chip);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.saved-loop-bar::before {
+  content: '';
+  height: 100%;
+}
+
+.saved-loop-bar:hover {
+  background: var(--surface-control);
+}
+
+.saved-loop-bar--picked,
+.saved-loop-bar--picked:hover {
+  border-color: var(--loop);
+  background: var(--loop-region-wash);
+  color: var(--loop);
+}
+
+.saved-loop-bar--cut-left {
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.saved-loop-bar--cut-right {
+  border-right: none;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* Inside the bar: the row clips, so an outer ring would be cut off. */
+.saved-loop-bar:focus-visible {
+  outline-offset: -2px;
+}
+
+.saved-loop-bar-name {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-3xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .loop-lane {
   position: relative;
   background: var(--surface-raised);
