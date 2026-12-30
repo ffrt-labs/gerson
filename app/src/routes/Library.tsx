@@ -18,6 +18,7 @@ import { tooLongMessage, MAX_RECORDING_SEC } from '../intake/length.ts';
 import type { Role, Separation, Song } from '../domain/types.ts';
 import { MODEL_DOWNLOADING_NOTICE } from '../separation/copy.ts';
 import { estimateMinutes } from '../separation/estimate.ts';
+import { deleteSongMessage } from '../library/deleteMessage.ts';
 import { libraryBytes } from '../library/disk.ts';
 import { formatClock, formatDiskSize, formatRate, formatLengthSec } from '../format/units.ts';
 import { unzip } from '../import/unzip.ts';
@@ -259,7 +260,7 @@ export function Library() {
   const navigate = useNavigate();
   const handleDeleteSong = useCallback(
     (song: Song) => {
-      if (window.confirm(`Delete "${song.title}"? This removes it and its stems permanently.`)) {
+      if (window.confirm(deleteSongMessage(song))) {
         deleteSong(song.id);
       }
     },

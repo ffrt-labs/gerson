@@ -57,6 +57,7 @@ interface WaveformStageProps {
   loop: LoopRegion | null;
   loopEnabled: boolean;
   onChangeLoop: (region: LoopRegion) => void;
+  onLoopDrawn: () => void;
 }
 
 interface DragState {
@@ -87,6 +88,7 @@ export function WaveformStage({
   loop,
   loopEnabled,
   onChangeLoop,
+  onLoopDrawn,
 }: WaveformStageProps) {
   const [containerRef, widthPx] = useElementWidth<HTMLDivElement>();
   const dpr = useDevicePixelRatio();
@@ -284,6 +286,7 @@ export function WaveformStage({
           durationSec={durationSec}
           dpr={dpr}
           onChangeLoop={onChangeLoop}
+          onLoopDrawn={onLoopDrawn}
         />
         <div
           className="stage-waveform"
