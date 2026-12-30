@@ -86,13 +86,18 @@ export function savePractice(id: string, practice: PracticeState): Promise<Song 
 /**
  * Applies one change (see savedLoops.ts) to the Song's stored Saved loops.
  * Takes the change rather than the result, so it always builds on what is
- * stored. Returns the updated Song, or null if the Song is unknown.
+ * stored. Returns the updated Song, or null if the Song is unknown or the
+ * change hands back the same Saved loops (a no-op, not a write).
  */
 export function updateSavedLoops(
   id: string,
   change: (saved: SavedLoops) => SavedLoops,
 ): Promise<Song | null> {
-  return updateSong(id, song => ({ ...song, savedLoops: change(song.savedLoops ?? NO_SAVED_LOOPS) }));
+  return updateSong(id, song => {
+    const current = song.savedLoops ?? NO_SAVED_LOOPS;
+    const next = change(current);
+    return next === current ? null : { ...song, savedLoops: next };
+  });
 }
 
 /**

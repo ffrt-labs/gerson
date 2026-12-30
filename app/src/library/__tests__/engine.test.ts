@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { defaultPracticeState, type Song } from '../../domain/types.ts';
 import { renameSong, savePractice, updateSavedLoops } from '../engine.ts';
-import { addSavedLoop, renameSavedLoop } from '../savedLoops.ts';
+import { addSavedLoop, renameSavedLoop, unpickSavedLoop } from '../savedLoops.ts';
 
 const songs = vi.hoisted(() => new Map<string, unknown>());
 
@@ -60,5 +60,11 @@ describe('writes made close together', () => {
 
     expect(await updateSavedLoops('s', saved => addSavedLoop(saved, region, 'a'))).toBeNull();
     expect(songs.size).toBe(0);
+  });
+
+  // Drawing in the loop lane un-picks on every pointer move.
+  it('writes nothing when the change leaves the Saved loops as they were', async () => {
+    expect(await updateSavedLoops('s', unpickSavedLoop)).toBeNull();
+    expect(stored()).not.toHaveProperty('savedLoops');
   });
 });

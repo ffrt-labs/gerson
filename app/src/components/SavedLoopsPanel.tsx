@@ -11,6 +11,8 @@ interface SavedLoopsPanelProps {
   // The Saved loop whose name is being typed. Owned by the Player, because
   // saving with S opens the new one's name field from outside this panel.
   renamingId: string | null;
+  // The AdjustedLoopNotice, when it belongs here.
+  adjustedNotice: ReactNode;
   // More for the header, beside the save button.
   actions?: ReactNode;
   onSave: () => void;
@@ -140,6 +142,7 @@ export function SavedLoopsPanel({
   pickedId,
   loop,
   renamingId,
+  adjustedNotice,
   actions,
   onSave,
   onPick,
@@ -166,6 +169,8 @@ export function SavedLoopsPanel({
           <span className="mono saved-loops-key" aria-hidden="true">S</span>
         </button>
       </header>
+
+      {adjustedNotice}
 
       {savedLoops.loops.length === 0 ? (
         <p className="saved-loops-empty">

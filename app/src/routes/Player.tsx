@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { openSong, saveNote, savePractice, updateSavedLoops } from '../library/engine.ts';
 import { deleteSavedLoop, isUnsavedRegion, restoreSavedLoop, sameRegion, type LoopUndo } from '../library/loopUndo.ts';
-import { NO_SAVED_LOOPS, addSavedLoop, pickSavedLoop, pickedSavedLoop, renameSavedLoop } from '../library/savedLoops.ts';
+import { NO_SAVED_LOOPS, addSavedLoop, differsFromSaved, pickSavedLoop, pickedSavedLoop, renameSavedLoop, unpickSavedLoop, updateSavedLoop } from '../library/savedLoops.ts';
 import { writeNote } from '../library/notes.ts';
 import { createTransport, type Transport } from '../playback/transport.ts';
 import { createPlaybackContext, sampleRateMismatch } from '../playback/context.ts';
@@ -15,6 +15,7 @@ import { loadSongPeaks } from '../waveform/loadPeaks.ts';
 import { mixPeaks } from '../waveform/mix.ts';
 import { WaveformStage } from '../components/WaveformStage.tsx';
 import { SavedLoopsPanel } from '../components/SavedLoopsPanel.tsx';
+import { AdjustedLoopNotice } from '../components/AdjustedLoopNotice.tsx';
 import { CopyNotesButton } from '../components/CopyNotesButton.tsx';
 import { NoteField } from '../components/NoteField.tsx';
 import { Notice, type NoticeContent } from '../components/Notice.tsx';
@@ -23,6 +24,7 @@ import { TransportDock } from '../components/TransportDock.tsx';
 import { ExportSheet } from '../components/ExportSheet.tsx';
 import { PrecisionDrawer, type LoopField } from '../components/PrecisionDrawer.tsx';
 import { OfflineChip } from '../components/OfflineChip.tsx';
+import { useCompactLayout } from '../hooks/useCompactLayout.ts';
 import { formatClock, formatDiskSize } from '../format/units.ts';
 import {
   LOOP_STEP_SEC,
@@ -32,6 +34,7 @@ import {
   moveRegion,
   setStartFromPlayhead,
   setEndFromPlayhead,
+  type LoopDragMode,
 } from '../waveform/loop.ts';
 import { ROLES, defaultPracticeState, type LoopRegion, type PracticeState, type Role, type SavedLoop, type SavedLoops, type Song } from '../domain/types.ts';
 
@@ -120,6 +123,7 @@ export function Player() {
   // new domain concepts.
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [precisionOpen, setPrecisionOpen] = useState(false);
+  const compact = useCompactLayout();
   const sessionRef = useRef<Session | null>(null);
 
   // A stale result from a previous Song reads as 'loading', not an error
@@ -292,13 +296,24 @@ export function Player() {
     persistPractice(next);
   }, [practice, persistPractice]);
 
+  // One change to the Saved loops, applied to what is shown and to what is
+  // stored. Never part of persistPractice: they are not Practice state.
+  const changeSavedLoops = useCallback((change: (saved: SavedLoops) => SavedLoops) => {
+    if (!song) return;
+    setSavedLoops(change);
+    void updateSavedLoops(song.id, change);
+  }, [song]);
+
   // The only handler the loop lane's drag calls — create, resize, and move
   // all land here (§5.4). Force-enables looping: dragging in the lane is a
   // clear signal of intent to loop, unlike typing an exact number into an
   // already-set-up region (the numeric edits below leave enabled alone).
-  const changeLoop = useCallback((region: LoopRegion) => {
+  // Drawing starts a region of its own, so it also un-picks; resizing and
+  // moving only adjust, and leave the Saved loop picked.
+  const changeLoop = useCallback((region: LoopRegion, gesture: LoopDragMode) => {
     commitLoop({ loop: region, loopEnabled: true });
-  }, [commitLoop]);
+    if (gesture === 'create') changeSavedLoops(unpickSavedLoop);
+  }, [commitLoop, changeSavedLoops]);
 
   const toggleLoop = useCallback(() => {
     commitLoop({ loopEnabled: !practice.loopEnabled });
@@ -309,7 +324,8 @@ export function Player() {
   // would show an engaged Loop button governing nothing.
   const clearLoop = useCallback(() => {
     commitLoop({ loop: null, loopEnabled: false });
-  }, [commitLoop]);
+    changeSavedLoops(unpickSavedLoop);
+  }, [commitLoop, changeSavedLoops]);
 
   // Set-loop-start/end from the playhead (§5.4's load-bearing precision
   // path) — placing an edge by ear rather than by eye. With no region yet,
@@ -357,14 +373,6 @@ export function Player() {
   const seekLoopStart = useCallback(() => {
     if (practice.loop) seekToPosition(practice.loop.startSec);
   }, [practice.loop, seekToPosition]);
-
-  // One change to the Saved loops, applied to what is shown and to what is
-  // stored. Never part of persistPractice: they are not Practice state.
-  const changeSavedLoops = useCallback((change: (saved: SavedLoops) => SavedLoops) => {
-    if (!song) return;
-    setSavedLoops(change);
-    void updateSavedLoops(song.id, change);
-  }, [song]);
 
   // Saves at once under an automatic name, then leaves that name ready to
   // type over.
@@ -428,6 +436,11 @@ export function Player() {
     changeSavedLoops(current => pickSavedLoop(current, saved.id));
   }, [offerReplacedLoop, commitLoop, seekToPosition, changeSavedLoops]);
 
+  const updateLoop = useCallback((loopId: string) => {
+    const region = practice.loop;
+    if (region) changeSavedLoops(saved => updateSavedLoop(saved, loopId, region));
+  }, [practice.loop, changeSavedLoops]);
+
   const renameLoop = useCallback((loopId: string, name: string) => {
     changeSavedLoops(saved => renameSavedLoop(saved, loopId, name));
   }, [changeSavedLoops]);
@@ -438,8 +451,9 @@ export function Player() {
     void saveNote(song.id, loopId, note);
   }, [song]);
 
-  // What both the timeline and the panel highlight.
-  const pickedLoopId = pickedSavedLoop(savedLoops, practice.loop)?.id ?? null;
+  // What the timeline and the panel highlight, and whose Note is open.
+  const picked = pickedSavedLoop(savedLoops, practice.loop);
+  const pickedLoopId = picked?.id ?? null;
 
   const changeStemGain = useCallback((role: Role, value: number) => {
     sessionRef.current?.transport.setGain(role, value);
@@ -547,10 +561,21 @@ export function Player() {
   const memoryBytes = song ? playbackMemoryBytes(song.durationSec, song.sampleRate, mono) : 0;
   const memoryOverBudget = song ? exceedsBudget(memoryBytes) : false;
 
-  // By id alone: the Note stays open while the Loop region is adjusted.
-  const openLoop = savedLoops.loops.find(saved => saved.id === savedLoops.pickedId);
-
   const ready = song && loadStatus === 'ready';
+
+  // Shown in one place at a time: the Precision drawer covers the Saved
+  // loops panel, so while it is open the notice moves there.
+  const adjustedNotice = picked && practice.loop && differsFromSaved(picked, practice.loop) ? (
+    <AdjustedLoopNotice
+      picked={picked}
+      onUpdate={updateLoop}
+      onSaveAsNew={() => {
+        // On a phone the drawer would hide the name field this opens.
+        if (compact) setPrecisionOpen(false);
+        saveLoop();
+      }}
+    />
+  ) : null;
 
   return (
     <div className="app-frame player">
@@ -623,6 +648,7 @@ export function Player() {
               pickedId={pickedLoopId}
               loop={practice.loop}
               renamingId={renamingId}
+              adjustedNotice={precisionOpen ? null : adjustedNotice}
               actions={<CopyNotesButton title={song.title} savedLoops={savedLoops} />}
               onSave={saveLoop}
               onPick={pickLoop}
@@ -630,7 +656,7 @@ export function Player() {
               onRenamingChange={setRenamingId}
               onDelete={deleteLoop}
             />
-            {openLoop && <NoteField key={openLoop.id} loop={openLoop} onChange={changeNote} />}
+            {picked && <NoteField key={picked.id} loop={picked} onChange={changeNote} />}
 
             <p className="legend legend--sm stem-grid-legend">
               <span className="stem-grid-legend-wide">Stems</span>
@@ -667,6 +693,7 @@ export function Player() {
         <PrecisionDrawer
           loop={practice.loop}
           mono={mono}
+          adjustedNotice={adjustedNotice}
           onClose={() => setPrecisionOpen(false)}
           onEditLoopField={editLoopField}
           onNudgeRegion={nudgeRegion}
