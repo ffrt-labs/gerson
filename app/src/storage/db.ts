@@ -33,6 +33,15 @@ function idbRequest<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
+/** Resolves once everything the transaction wrote is stored. */
+function committed(txn: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    txn.oncomplete = () => resolve();
+    txn.onerror = () => reject(txn.error);
+    txn.onabort = () => reject(txn.error);
+  });
+}
+
 async function withStore<T>(
   storeName: string,
   mode: IDBTransactionMode,
@@ -69,11 +78,7 @@ export async function putSong(song: Song): Promise<void> {
   const db = await openDb();
   const txn = db.transaction('songs', 'readwrite');
   txn.objectStore('songs').put(song);
-  return new Promise<void>((resolve, reject) => {
-    txn.oncomplete = () => resolve();
-    txn.onerror = () => reject(txn.error);
-    txn.onabort = () => reject(txn.error);
-  });
+  await committed(txn);
 }
 
 export async function deleteSong(id: string): Promise<void> {
@@ -91,9 +96,5 @@ export async function commitSeparationToSong(id: string, song: Song): Promise<vo
   const txn = db.transaction(['separations', 'songs'], 'readwrite');
   txn.objectStore('separations').delete(id);
   txn.objectStore('songs').put(song);
-  return new Promise<void>((resolve, reject) => {
-    txn.oncomplete = () => resolve();
-    txn.onerror = () => reject(txn.error);
-    txn.onabort = () => reject(txn.error);
-  });
+  await committed(txn);
 }

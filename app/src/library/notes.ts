@@ -6,10 +6,10 @@
 
 import type { SavedLoop, SavedLoops } from '../domain/types.ts';
 import { formatTimecode } from '../format/units.ts';
-import { sortSavedLoops } from './savedLoops.ts';
+import { patchSavedLoop, sortSavedLoops } from './savedLoops.ts';
 
 export function writeNote(saved: SavedLoops, id: string, note: string): SavedLoops {
-  return { ...saved, loops: saved.loops.map(loop => (loop.id === id ? { ...loop, note } : loop)) };
+  return patchSavedLoop(saved, id, { note });
 }
 
 /** Whether there is a Note to read: blank space alone doesn't count. */

@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'vitest';
+import type { SavedLoops } from '../../domain/types.ts';
 import {
   NO_SAVED_LOOPS,
   addSavedLoop,
+  deleteSavedLoop,
   differsFromSaved,
   pickSavedLoop,
   pickedSavedLoop,
   renameSavedLoop,
+  restoreSavedLoop,
   sortSavedLoops,
   unpickSavedLoop,
   updateSavedLoop,
@@ -20,13 +23,6 @@ describe('saving a Loop region', () => {
 
     expect(saved.loops).toEqual([{ id: 'a', name: 'Loop 1', startSec: 10, endSec: 14 }]);
     expect(pickedSavedLoop(saved, verse)?.id).toBe('a');
-  });
-
-  it('never reuses a number, even once a Saved loop is gone', () => {
-    const two = addSavedLoop(addSavedLoop(NO_SAVED_LOOPS, verse, 'a'), fill, 'b');
-    const afterDeletion = { ...two, loops: two.loops.filter(loop => loop.id !== 'b') };
-
-    expect(addSavedLoop(afterDeletion, fill, 'c').loops.map(loop => loop.name)).toEqual(['Loop 1', 'Loop 3']);
   });
 
   it('keeps overlapping and identical regions side by side', () => {
@@ -123,5 +119,35 @@ describe('un-picking', () => {
 
     expect(pickedSavedLoop(unpicked, verse)).toBeNull();
     expect(unpicked.loops).toEqual(saved.loops);
+  });
+});
+
+describe('deleting, and undoing it', () => {
+  const verseLoop = { id: 'a', name: 'Verse', ...verse, note: 'e|--7--|' };
+  const fillLoop = { id: 'b', name: 'Fill', ...fill };
+  const saved: SavedLoops = { loops: [verseLoop, fillLoop], nextNumber: 3, pickedId: 'a' };
+
+  it('takes only that one, and nothing is picked if it was', () => {
+    expect(deleteSavedLoop(saved, 'a')).toEqual({ loops: [fillLoop], nextNumber: 3, pickedId: null });
+  });
+
+  it('leaves another one picked', () => {
+    expect(deleteSavedLoop(saved, 'b').pickedId).toBe('a');
+  });
+
+  it('never gives its number to a later one', () => {
+    expect(addSavedLoop(deleteSavedLoop(saved, 'b'), fill, 'c').loops[1].name).toBe('Loop 3');
+  });
+
+  it('restores everything stored on it, in its old place', () => {
+    expect(restoreSavedLoop(deleteSavedLoop(saved, 'a'), verseLoop, 0, true)).toEqual(saved);
+  });
+
+  it('keeps what was saved and picked since', () => {
+    const since = addSavedLoop(deleteSavedLoop(saved, 'a'), { startSec: 1, endSec: 2 }, 'c');
+    const restored = restoreSavedLoop(since, verseLoop, 0, false);
+
+    expect(restored.loops.map(loop => loop.id)).toEqual(['a', 'b', 'c']);
+    expect(pickedSavedLoop(restored, { startSec: 1, endSec: 2 })?.id).toBe('c');
   });
 });
