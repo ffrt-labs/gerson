@@ -122,6 +122,22 @@ test('picking a Saved loop over an unsaved Loop region offers it back', async ({
   await expect(row(page, 'Fill')).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a saved Loop region typed back in as it is shown is not lost', async ({ page }) => {
+  await openSeededSong(page, true);
+  await saveLoop(page, 'Fill');
+  await drag(page, 0.1234, 0.4);
+  await saveLoop(page, 'Dragged');
+  await page.getByRole('button', { name: 'Precision' }).click();
+  const start = page.getByLabel('Loop start in seconds');
+  const shown = await start.inputValue();
+  await start.fill('0.2');
+  await start.fill(shown);
+
+  await row(page, 'Fill').click();
+  await expect(region(page)).toHaveText(SEEDED);
+  await expect(notice(page)).toHaveCount(0);
+});
+
 test('resizing, moving and nudging an unsaved Loop region is no replacement', async ({ page }) => {
   await openSeededSong(page, true);
   await drag(page, 0.5, 0.8); // its start edge

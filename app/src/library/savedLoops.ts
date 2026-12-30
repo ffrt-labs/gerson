@@ -63,9 +63,14 @@ function sameTime(a: number, b: number): boolean {
   return Math.abs(a - b) < 1e-6 || Math.round(a * 100) === Math.round(b * 100);
 }
 
+/** Whether two regions have the same start and end. The one rule for it. */
+export function sameRegion(a: LoopRegion, b: LoopRegion): boolean {
+  return sameTime(a.startSec, b.startSec) && sameTime(a.endSec, b.endSec);
+}
+
 /** Whether the Loop region has been adjusted away from `loop`. */
 export function differsFromSaved(loop: SavedLoop, region: LoopRegion): boolean {
-  return !sameTime(loop.startSec, region.startSec) || !sameTime(loop.endSec, region.endSec);
+  return !sameRegion(loop, region);
 }
 
 /** The order Saved loops are listed in: by start time, then by end time. */
