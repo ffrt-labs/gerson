@@ -33,6 +33,22 @@ export interface PracticeState {
   stems: Record<Role, StemState>;
 }
 
+// A named start and end point the user chose to keep. Holds no tempo, levels
+// or mutes: it is not part of the Practice state.
+export interface SavedLoop {
+  id: string;
+  name: string;
+  startSec: number;
+  endSec: number;
+}
+
+export interface SavedLoops {
+  loops: SavedLoop[];      // in the order they were saved, not the order they are listed
+  nextNumber: number;      // for the next automatic name; only ever counts up
+  pickedId: string | null; // the last one picked or saved; adjusting the loop region
+                           // leaves it as it is
+}
+
 export interface Song {
   id: string;          // content hash of Recording bytes
   title: string;
@@ -42,6 +58,7 @@ export interface Song {
   recording: Recording;
   stems: Record<Role, StemRef>;
   practice: PracticeState;
+  savedLoops?: SavedLoops; // absent until the first one is saved
 }
 
 export type SeparationStatus = 'queued' | 'running' | 'failed';
