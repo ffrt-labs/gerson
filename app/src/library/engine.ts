@@ -57,7 +57,7 @@ export function openSong(id: string, storage: Storage = localStorage): Promise<S
     const recovered: Song = { ...song, savedLoops };
     try {
       await putSong(recovered);
-      for (const { loopId, note } of drafts) dropNoteDraft(id, loopId, note, storage);
+      for (const { loopId, draftId } of drafts) dropNoteDraft(id, loopId, draftId, storage);
     } catch (e) {
       // The drafts stay for the next time; the Song can still be opened.
       console.warn('[library] could not store recovered Notes', e);
@@ -110,21 +110,25 @@ export async function saveNote(
   note: string,
   storage: Storage = localStorage,
 ): Promise<Song | null> {
-  keepNoteDraft(id, loopId, note, storage);
+  const draftId = keepNoteDraft(id, loopId, note, storage);
   const updated = await updateSavedLoops(id, saved => writeNote(saved, loopId, note));
-  dropNoteDraft(id, loopId, note, storage);
+  dropNoteDraft(id, loopId, draftId, storage);
   return updated;
 }
 
 /**
  * Deletes a Song: the catalogue row, then every OPFS file it referenced —
- * the Recording and all four stems (and their peaks). Leaves nothing
- * orphaned.
+ * the Recording and all four stems (and their peaks), and any Note text
+ * still waiting to be stored on it. Leaves nothing orphaned.
  */
-export async function deleteSong(id: string): Promise<void> {
-  const song = await getSong(id);
-  if (!song) return;
-
-  await deleteSongRow(id);
-  await deleteSongBytes(song);
+export async function deleteSong(id: string, storage: Storage = localStorage): Promise<void> {
+  // Queued like every other change: a write already under way would put the
+  // row back.
+  const song = await enqueue(async () => {
+    const found = await getSong(id);
+    if (found) await deleteSongRow(id);
+    for (const { loopId, draftId } of noteDrafts(id, storage)) dropNoteDraft(id, loopId, draftId, storage);
+    return found;
+  });
+  if (song) await deleteSongBytes(song);
 }

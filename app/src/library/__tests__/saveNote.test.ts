@@ -5,7 +5,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { defaultPracticeState, type Song } from '../../domain/types.ts';
-import { openSong, saveNote, savePractice, updateSavedLoops } from '../engine.ts';
+import { deleteSong, openSong, saveNote, savePractice, updateSavedLoops } from '../engine.ts';
 import { NO_SAVED_LOOPS, addSavedLoop, renameSavedLoop } from '../savedLoops.ts';
 
 const db = vi.hoisted(() => ({ songs: new Map<string, unknown>(), failWrites: false }));
@@ -21,7 +21,9 @@ vi.mock('../../storage/db.ts', () => ({
     if (db.failWrites) throw new DOMException('full', 'QuotaExceededError');
     db.songs.set(song.id, structuredClone(song));
   },
+  deleteSong: async (id: string) => { db.songs.delete(id); },
 }));
+vi.mock('../../storage/opfs.ts', () => ({ deleteSongBytes: async () => {} }));
 
 function fakeStorage(): Storage {
   const data = new Map<string, string>();
@@ -88,6 +90,19 @@ describe('saving a Note', () => {
     expect(storage.length).toBe(0);
   });
 
+  it('brings back the last text even when an earlier change read the same', async () => {
+    const first = saveNote('s', 'a', 'Am', storage);
+    const second = saveNote('s', 'a', 'Am7', storage);
+    const third = saveNote('s', 'a', 'Am', storage);
+    await first;
+    await second;
+    db.failWrites = true;
+    await expect(third).rejects.toThrow();
+    expect(notes(stored())).toEqual(['Am7', undefined]);
+
+    expect(notes(await openSong('s', storage))).toEqual(['Am', undefined]);
+  });
+
   it('does not bring back text for another Song, or for a Saved loop that is gone', async () => {
     db.songs.set('s2', { id: 's2', savedLoops: stored().savedLoops });
     db.failWrites = true;
@@ -98,6 +113,19 @@ describe('saving a Note', () => {
     await updateSavedLoops('s', saved => ({ ...saved, loops: saved.loops.slice(1) }));
     expect(notes(await openSong('s', storage))).toEqual([undefined]);
     expect(storage.length).toBe(0);
+  });
+
+  it('leaves no text behind when its Song is deleted, and keeps that of others', async () => {
+    db.songs.set('s2', { ...stored(), id: 's2' });
+    db.failWrites = true;
+    await expect(saveNote('s', 'a', 'Am7', storage)).rejects.toThrow();
+    await expect(saveNote('s', 'b', 'G', storage)).rejects.toThrow();
+    await expect(saveNote('s2', 'a', 'C', storage)).rejects.toThrow();
+    db.failWrites = false;
+
+    await deleteSong('s', storage);
+    expect(storage.length).toBe(1);
+    expect(notes(await openSong('s2', storage))).toEqual(['C', undefined]);
   });
 
   it('still saves when the browser has no room for the copy', async () => {
