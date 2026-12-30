@@ -23,6 +23,7 @@ import { normalizeTitle } from './title.ts';
 let songQueue: Promise<unknown> = Promise.resolve();
 
 function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  waiting = null;
   const result = songQueue.then(task);
   // Keep the chain alive even if this call failed — a rejection must not
   // wedge every subsequent save.
@@ -30,14 +31,37 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
-// `change` returning null means there is nothing to write.
-function updateSong(id: string, change: (song: Song) => Song | null): Promise<Song | null> {
-  return enqueue(async () => {
-    const song = await getSong(id);
-    const updated = song ? change(song) : null;
-    if (updated) await putSong(updated);
-    return updated;
-  });
+type SongChange = (song: Song) => Song | null;
+
+// The changes last in the queue, while their write has not started.
+let waiting: { id: string; changes: SongChange[]; written: Promise<(Song | null)[]> } | null = null;
+
+// `change` returning null means there is nothing to write. Changes that wait
+// together are stored in one write, so a page that closes can't keep half of
+// one action: picking a Saved loop changes the Practice state too.
+async function updateSong(id: string, change: SongChange): Promise<Song | null> {
+  if (waiting?.id !== id) {
+    const changes: SongChange[] = [];
+    const written = enqueue(async () => {
+      if (waiting?.changes === changes) waiting = null;
+      let song = await getSong(id);
+      let changed = false;
+      const results = changes.map(apply => {
+        const updated = song ? apply(song) : null;
+        if (updated) {
+          song = updated;
+          changed = true;
+        }
+        return updated;
+      });
+      if (song && changed) await putSong(song);
+      return results;
+    });
+    waiting = { id, changes, written };
+  }
+  const { changes, written } = waiting;
+  const index = changes.push(change) - 1;
+  return (await written)[index];
 }
 
 const WRITE_TEXT: Record<DraftKind, (savedLoops: SavedLoops, loopId: string, text: string) => SavedLoops> = {

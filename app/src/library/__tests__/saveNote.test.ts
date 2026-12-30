@@ -93,6 +93,8 @@ describe('saving a Note', () => {
   it('brings back the last text even when an earlier change read the same', async () => {
     const first = saveNote('s', 'a', 'Am', storage);
     const second = saveNote('s', 'a', 'Am7', storage);
+    // A change to another Song keeps the third out of the write above.
+    void savePractice('gone', defaultPracticeState());
     const third = saveNote('s', 'a', 'Am', storage);
     await first;
     await second;
