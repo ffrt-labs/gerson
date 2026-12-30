@@ -5,6 +5,7 @@
  */
 
 import type { LoopRegion, SavedLoop, SavedLoops } from '../domain/types.ts';
+import { sameRegion } from './savedLoops.ts';
 
 /** What Undo puts back. */
 export type LoopUndo =
@@ -12,10 +13,6 @@ export type LoopUndo =
   // `regionWhenPicked` is the Loop region at the moment of deletion if this
   // was the picked Saved loop, and null if it was not.
   | { kind: 'deleted'; saved: SavedLoop; index: number; regionWhenPicked: LoopRegion | null };
-
-export function sameRegion(a: LoopRegion | null, b: LoopRegion | null): boolean {
-  return a !== null && b !== null && a.startSec === b.startSec && a.endSec === b.endSec;
-}
 
 /** Whether replacing `region` would lose it: no Saved loop has its start and end. */
 export function isUnsavedRegion(saved: SavedLoops, region: LoopRegion | null): region is LoopRegion {
