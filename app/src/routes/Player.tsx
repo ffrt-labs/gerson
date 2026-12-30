@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getSong } from '../storage/db.ts';
-import { savePractice, updateSavedLoops } from '../library/engine.ts';
+import { openSong, saveNote, savePractice, updateSavedLoops } from '../library/engine.ts';
 import { deleteSavedLoop, isUnsavedRegion, restoreSavedLoop, sameRegion, type LoopUndo } from '../library/loopUndo.ts';
 import { NO_SAVED_LOOPS, addSavedLoop, pickSavedLoop, pickedSavedLoop, renameSavedLoop } from '../library/savedLoops.ts';
+import { writeNote } from '../library/notes.ts';
 import { createTransport, type Transport } from '../playback/transport.ts';
 import { createPlaybackContext, sampleRateMismatch } from '../playback/context.ts';
 import { playFromPlayhead, stopAtSongEnd } from '../playback/songEnd.ts';
@@ -15,6 +15,8 @@ import { loadSongPeaks } from '../waveform/loadPeaks.ts';
 import { mixPeaks } from '../waveform/mix.ts';
 import { WaveformStage } from '../components/WaveformStage.tsx';
 import { SavedLoopsPanel } from '../components/SavedLoopsPanel.tsx';
+import { CopyNotesButton } from '../components/CopyNotesButton.tsx';
+import { NoteField } from '../components/NoteField.tsx';
 import { Notice, type NoticeContent } from '../components/Notice.tsx';
 import { StemCard } from '../components/StemCard.tsx';
 import { TransportDock } from '../components/TransportDock.tsx';
@@ -82,7 +84,7 @@ export function Player() {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
-    getSong(id).then(found => {
+    openSong(id).then(found => {
       if (cancelled) return;
       setResult({ id, song: found ?? null });
       setSavedLoops(found?.savedLoops ?? NO_SAVED_LOOPS);
@@ -430,6 +432,12 @@ export function Player() {
     changeSavedLoops(saved => renameSavedLoop(saved, loopId, name));
   }, [changeSavedLoops]);
 
+  const changeNote = useCallback((loopId: string, note: string) => {
+    if (!song) return;
+    setSavedLoops(saved => writeNote(saved, loopId, note));
+    void saveNote(song.id, loopId, note);
+  }, [song]);
+
   // What both the timeline and the panel highlight.
   const pickedLoopId = pickedSavedLoop(savedLoops, practice.loop)?.id ?? null;
 
@@ -539,6 +547,9 @@ export function Player() {
   const memoryBytes = song ? playbackMemoryBytes(song.durationSec, song.sampleRate, mono) : 0;
   const memoryOverBudget = song ? exceedsBudget(memoryBytes) : false;
 
+  // By id alone: the Note stays open while the Loop region is adjusted.
+  const openLoop = savedLoops.loops.find(saved => saved.id === savedLoops.pickedId);
+
   const ready = song && loadStatus === 'ready';
 
   return (
@@ -612,12 +623,14 @@ export function Player() {
               pickedId={pickedLoopId}
               loop={practice.loop}
               renamingId={renamingId}
+              actions={<CopyNotesButton title={song.title} savedLoops={savedLoops} />}
               onSave={saveLoop}
               onPick={pickLoop}
               onRename={renameLoop}
               onRenamingChange={setRenamingId}
               onDelete={deleteLoop}
             />
+            {openLoop && <NoteField key={openLoop.id} loop={openLoop} onChange={changeNote} />}
 
             <p className="legend legend--sm stem-grid-legend">
               <span className="stem-grid-legend-wide">Stems</span>
