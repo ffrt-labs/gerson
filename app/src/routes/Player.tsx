@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getSong } from '../storage/db.ts';
 import { savePractice, updateSavedLoops } from '../library/engine.ts';
-import { NO_SAVED_LOOPS, addSavedLoop, pickSavedLoop, renameSavedLoop } from '../library/savedLoops.ts';
+import { deleteSavedLoop, isUnsavedRegion, restoreSavedLoop, sameRegion, type LoopUndo } from '../library/loopUndo.ts';
+import { NO_SAVED_LOOPS, addSavedLoop, pickSavedLoop, pickedSavedLoop, renameSavedLoop } from '../library/savedLoops.ts';
 import { createTransport, type Transport } from '../playback/transport.ts';
 import { createPlaybackContext, sampleRateMismatch } from '../playback/context.ts';
 import { playFromPlayhead, stopAtSongEnd } from '../playback/songEnd.ts';
@@ -14,6 +15,7 @@ import { loadSongPeaks } from '../waveform/loadPeaks.ts';
 import { mixPeaks } from '../waveform/mix.ts';
 import { WaveformStage } from '../components/WaveformStage.tsx';
 import { SavedLoopsPanel } from '../components/SavedLoopsPanel.tsx';
+import { Notice, type NoticeContent } from '../components/Notice.tsx';
 import { StemCard } from '../components/StemCard.tsx';
 import { TransportDock } from '../components/TransportDock.tsx';
 import { ExportSheet } from '../components/ExportSheet.tsx';
@@ -74,6 +76,8 @@ export function Player() {
   const [savedLoops, setSavedLoops] = useState<SavedLoops>(NO_SAVED_LOOPS);
   // The Saved loop whose name field is open.
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  // The last loop lost, while it can still be taken back.
+  const [notice, setNotice] = useState<(NoticeContent & { undo: LoopUndo }) | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -83,6 +87,7 @@ export function Player() {
       setResult({ id, song: found ?? null });
       setSavedLoops(found?.savedLoops ?? NO_SAVED_LOOPS);
       setRenamingId(null);
+      setNotice(null);
     });
     return () => {
       cancelled = true;
@@ -369,13 +374,57 @@ export function Player() {
     setRenamingId(newId);
   }, [loadStatus, practice.loop, changeSavedLoops]);
 
+  const offerUndo = useCallback((message: string, undo: LoopUndo) => {
+    setNotice({ id: crypto.randomUUID(), message, undo });
+  }, []);
+
+  const dismissNotice = useCallback(() => setNotice(null), []);
+
+  // Called for a Loop region that takes the place of this one, never for one
+  // that adjusts it. Losing a saved one is no loss, so nothing is offered.
+  const offerReplacedLoop = useCallback(() => {
+    if (!isUnsavedRegion(savedLoops, practice.loop)) return;
+    offerUndo('Loop replaced', {
+      kind: 'replaced',
+      loop: practice.loop,
+      loopEnabled: practice.loopEnabled,
+      pickedId: savedLoops.pickedId,
+    });
+  }, [savedLoops, practice.loop, practice.loopEnabled, offerUndo]);
+
+  // The Loop region is left alone: if this was the picked Saved loop, its
+  // region goes on looping, unsaved.
+  const deleteLoop = useCallback((saved: SavedLoop) => {
+    offerUndo(`Deleted “${saved.name}”`, {
+      kind: 'deleted',
+      saved,
+      index: savedLoops.loops.indexOf(saved),
+      regionWhenPicked: pickedSavedLoop(savedLoops, practice.loop)?.id === saved.id ? practice.loop : null,
+    });
+    changeSavedLoops(current => deleteSavedLoop(current, saved.id));
+  }, [savedLoops, practice.loop, offerUndo, changeSavedLoops]);
+
+  const undoLostLoop = useCallback(() => {
+    if (!notice) return;
+    const { undo } = notice;
+    if (undo.kind === 'replaced') {
+      commitLoop({ loop: undo.loop, loopEnabled: undo.loopEnabled });
+      changeSavedLoops(current => ({ ...current, pickedId: undo.pickedId }));
+    } else {
+      const pick = sameRegion(undo.regionWhenPicked, practice.loop);
+      changeSavedLoops(current => restoreSavedLoop(current, undo.saved, undo.index, pick));
+    }
+    setNotice(null);
+  }, [notice, practice.loop, commitLoop, changeSavedLoops]);
+
   // Play and pause are left as they are: a playing Song carries on from the
   // loop's start, a paused one waits there.
   const pickLoop = useCallback((saved: SavedLoop) => {
+    offerReplacedLoop();
     commitLoop({ loop: { startSec: saved.startSec, endSec: saved.endSec }, loopEnabled: true });
     seekToPosition(saved.startSec);
     changeSavedLoops(current => pickSavedLoop(current, saved.id));
-  }, [commitLoop, seekToPosition, changeSavedLoops]);
+  }, [offerReplacedLoop, commitLoop, seekToPosition, changeSavedLoops]);
 
   const renameLoop = useCallback((loopId: string, name: string) => {
     changeSavedLoops(saved => renameSavedLoop(saved, loopId, name));
@@ -549,6 +598,7 @@ export function Player() {
               loop={practice.loop}
               loopEnabled={practice.loopEnabled}
               onChangeLoop={changeLoop}
+              onLoopDrawn={offerReplacedLoop}
             />
 
             <SavedLoopsPanel
@@ -559,6 +609,7 @@ export function Player() {
               onPick={pickLoop}
               onRename={renameLoop}
               onRenamingChange={setRenamingId}
+              onDelete={deleteLoop}
             />
 
             <p className="legend legend--sm stem-grid-legend">
@@ -589,6 +640,8 @@ export function Player() {
           </>
         )}
       </main>
+
+      {ready && <Notice notice={notice} onUndo={undoLostLoop} onDismiss={dismissNotice} />}
 
       {ready && precisionOpen && (
         <PrecisionDrawer

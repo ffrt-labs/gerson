@@ -429,8 +429,13 @@
   outline: none;
 }
 
-.saved-loop-rename {
+.saved-loop-rename,
+.saved-loop-delete {
   border-color: transparent;
+}
+
+.saved-loop-rename + .saved-loop-delete {
+  margin-left: calc(-1 * var(--space-3));
 }
 
 /* ── Stem cards ──────────────────────────────────────────────────────── */
@@ -738,6 +743,47 @@
   margin-left: auto;
   font-size: var(--text-xs);
   color: var(--text-secondary);
+}
+
+/* ── Notice ──────────────────────────────────────────────────────────── */
+
+/* No height of its own, so the notice floats just above whatever follows it. */
+.notice-region {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  height: 0;
+}
+
+.notice {
+  position: absolute;
+  bottom: var(--space-5);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  width: max-content;
+  max-width: min(480px, calc(100% - 2 * var(--space-6)));
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-7);
+  transform: translateX(-50%);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-raised);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  animation: fade-in 180ms ease-out;
+}
+
+.notice-message {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice-undo {
+  flex: none;
 }
 
 /* ── Precision drawer ────────────────────────────────────────────────── */
@@ -1770,11 +1816,13 @@
     min-height: var(--tap-default);
   }
 
-  .saved-loops-save {
+  .saved-loops-save,
+  .notice-undo {
     min-height: var(--tap-default);
   }
 
-  .saved-loop-rename {
+  .saved-loop-rename,
+  .saved-loop-delete {
     width: var(--tap-default);
     min-height: var(--tap-default);
   }

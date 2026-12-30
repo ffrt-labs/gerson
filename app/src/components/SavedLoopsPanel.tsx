@@ -13,6 +13,7 @@ interface SavedLoopsPanelProps {
   onPick: (loop: SavedLoop) => void;
   onRename: (id: string, name: string) => void;
   onRenamingChange: (id: string | null) => void;
+  onDelete: (loop: SavedLoop) => void;
 }
 
 function NameField({ loop, onDone }: {
@@ -44,13 +45,14 @@ function NameField({ loop, onDone }: {
   );
 }
 
-function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onRenamingChange }: {
+function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onRenamingChange, onDelete }: {
   loop: SavedLoop;
   picked: boolean;
   renaming: boolean;
   onPick: (loop: SavedLoop) => void;
   onRename: (id: string, name: string) => void;
   onRenamingChange: (id: string | null) => void;
+  onDelete: (loop: SavedLoop) => void;
 }) {
   const pickRef = useRef<HTMLButtonElement>(null);
   const refocusRef = useRef(false);
@@ -107,6 +109,14 @@ function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onRenamingChan
           >
             <span className="icon" aria-hidden="true">edit</span>
           </button>
+          <button
+            type="button"
+            className="btn btn--ghost btn--danger btn--icon saved-loop-delete"
+            aria-label={`Delete ${loop.name}`}
+            onClick={() => onDelete(loop)}
+          >
+            <span className="icon" aria-hidden="true">delete</span>
+          </button>
         </>
       )}
     </li>
@@ -126,11 +136,13 @@ export function SavedLoopsPanel({
   onPick,
   onRename,
   onRenamingChange,
+  onDelete,
 }: SavedLoopsPanelProps) {
+  const panelRef = useRef<HTMLElement>(null);
   const picked = pickedSavedLoop(savedLoops, loop);
 
   return (
-    <section className="saved-loops" aria-label="Saved loops">
+    <section className="saved-loops" aria-label="Saved loops" ref={panelRef} tabIndex={-1}>
       <header className="saved-loops-header">
         <span className="legend">Saved loops</span>
         <button
@@ -161,6 +173,12 @@ export function SavedLoopsPanel({
               onPick={onPick}
               onRename={onRename}
               onRenamingChange={onRenamingChange}
+              onDelete={loop => {
+                onDelete(loop);
+                // The row takes its focus with it. The panel gets it rather
+                // than the next row, where a held Enter would act again.
+                panelRef.current?.focus({ preventScroll: true });
+              }}
             />
           ))}
         </ul>
