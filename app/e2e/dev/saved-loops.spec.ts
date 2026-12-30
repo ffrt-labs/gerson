@@ -66,6 +66,14 @@ test('save the Loop region, reopen the Song and pick it', async ({ page }) => {
   await expect(rows(page)).toHaveCount(2);
 });
 
+test('S is listed with the other shortcuts', async ({ page }) => {
+  await openSeededSong(page, true);
+  // Beside its own button, and in the one place that lists them all.
+  await expect(saveButton(page)).toHaveText(/Save loop\s*S$/);
+  await page.getByRole('button', { name: 'Precision' }).click();
+  await expect(page.getByText(/^Space play/)).toHaveText(/ · L loop · S save loop · /);
+});
+
 test('a Saved loop can be renamed later', async ({ page }) => {
   await openSeededSong(page, true);
   await saveLoop(page);
