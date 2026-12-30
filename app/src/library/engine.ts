@@ -8,9 +8,9 @@
 import type { PracticeState, SavedLoops, Song } from '../domain/types.ts';
 import { getSong, putSong, deleteSong as deleteSongRow } from '../storage/db.ts';
 import { deleteSongBytes } from '../storage/opfs.ts';
-import { dropNoteDraft, keepNoteDraft, noteDrafts } from './noteDrafts.ts';
+import { discardDraft, draftsFor, dropDraft, keepDraft, type DraftKind } from './drafts.ts';
 import { writeNote } from './notes.ts';
-import { NO_SAVED_LOOPS } from './savedLoops.ts';
+import { NO_SAVED_LOOPS, renameSavedLoop } from './savedLoops.ts';
 import { normalizeTitle } from './title.ts';
 
 // A dragged gain/tempo slider fires savePractice far faster than one
@@ -40,27 +40,33 @@ function updateSong(id: string, change: (song: Song) => Song | null): Promise<So
   });
 }
 
+const WRITE_TEXT: Record<DraftKind, (saved: SavedLoops, loopId: string, text: string) => SavedLoops> = {
+  note: writeNote,
+  name: renameSavedLoop,
+};
+
 /**
  * Reads a Song to open it, once every change already made to it is stored,
- * and puts back any Note text that a closing page left unwritten.
+ * and puts back any Note or name that was typed but left unwritten when the
+ * page closed or the user left the Song.
  */
 export function openSong(id: string, storage: Storage = localStorage): Promise<Song | undefined> {
   return enqueue(async () => {
     const song = await getSong(id);
-    const drafts = noteDrafts(id, storage);
+    const drafts = draftsFor(id, storage);
     if (!song || drafts.length === 0) return song;
 
     const savedLoops = drafts.reduce(
-      (saved, { loopId, note }) => writeNote(saved, loopId, note),
+      (saved, { kind, loopId, text }) => WRITE_TEXT[kind](saved, loopId, text),
       song.savedLoops ?? NO_SAVED_LOOPS,
     );
     const recovered: Song = { ...song, savedLoops };
     try {
       await putSong(recovered);
-      for (const { loopId, draftId } of drafts) dropNoteDraft(id, loopId, draftId, storage);
+      for (const { kind, loopId, draftId } of drafts) dropDraft(kind, id, loopId, draftId, storage);
     } catch (e) {
       // The drafts stay for the next time; the Song can still be opened.
-      console.warn('[library] could not store recovered Notes', e);
+      console.warn('[library] could not store recovered text', e);
     }
     return recovered;
   });
@@ -100,25 +106,42 @@ export function updateSavedLoops(
   });
 }
 
-/**
- * Saves one Saved loop's Note as it now reads. Safe to call on every
- * keystroke, and the text survives the page closing straight after.
- */
-export async function saveNote(
+// The text survives the page closing straight after the call.
+async function saveText(
+  kind: DraftKind,
   id: string,
   loopId: string,
-  note: string,
-  storage: Storage = localStorage,
+  text: string,
+  storage: Storage,
 ): Promise<Song | null> {
-  const draftId = keepNoteDraft(id, loopId, note, storage);
-  const updated = await updateSavedLoops(id, saved => writeNote(saved, loopId, note));
-  dropNoteDraft(id, loopId, draftId, storage);
+  const draftId = keepDraft(kind, id, loopId, text, storage);
+  const updated = await updateSavedLoops(id, saved => WRITE_TEXT[kind](saved, loopId, text));
+  dropDraft(kind, id, loopId, draftId, storage);
   return updated;
+}
+
+/** Saves one Saved loop's Note as it now reads. Safe to call on every keystroke. */
+export function saveNote(id: string, loopId: string, note: string, storage: Storage = localStorage): Promise<Song | null> {
+  return saveText('note', id, loopId, note, storage);
+}
+
+/** Renames one Saved loop. A blank name keeps the one it has. */
+export function saveLoopName(id: string, loopId: string, name: string, storage: Storage = localStorage): Promise<Song | null> {
+  return saveText('name', id, loopId, name, storage);
+}
+
+/**
+ * Keeps a name still being typed, so that it becomes the Saved loop's name if
+ * the Song is left before `saveLoopName`. Null means the user gave it up.
+ */
+export function keepTypedLoopName(id: string, loopId: string, name: string | null, storage: Storage = localStorage): void {
+  if (name === null) discardDraft('name', id, loopId, storage);
+  else keepDraft('name', id, loopId, name, storage);
 }
 
 /**
  * Deletes a Song: the catalogue row, then every OPFS file it referenced —
- * the Recording and all four stems (and their peaks), and any Note text
+ * the Recording and all four stems (and their peaks), and any Note or name
  * still waiting to be stored on it. Leaves nothing orphaned.
  */
 export async function deleteSong(id: string, storage: Storage = localStorage): Promise<void> {
@@ -127,7 +150,7 @@ export async function deleteSong(id: string, storage: Storage = localStorage): P
   const song = await enqueue(async () => {
     const found = await getSong(id);
     if (found) await deleteSongRow(id);
-    for (const { loopId, draftId } of noteDrafts(id, storage)) dropNoteDraft(id, loopId, draftId, storage);
+    for (const { kind, loopId } of draftsFor(id, storage)) discardDraft(kind, id, loopId, storage);
     return found;
   });
   if (song) await deleteSongBytes(song);

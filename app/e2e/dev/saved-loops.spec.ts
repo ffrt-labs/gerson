@@ -12,6 +12,8 @@ const nameField = (page: Page) => panel(page).getByRole('textbox');
 const loopToggle = (page: Page) => page.getByRole('button', { name: /^Loop( on)?$/ });
 const timecode = (page: Page) => page.locator('.dock-timecode-now');
 
+const storedNames = async (page: Page) => (await storedSong(page)).savedLoops?.loops.map(loop => loop.name);
+
 async function setLoopStart(page: Page, seconds: string) {
   await page.getByLabel('Loop start in seconds').fill(seconds);
 }
@@ -85,9 +87,55 @@ test('a Saved loop can be renamed later', async ({ page }) => {
   await page.keyboard.type('Bridge fill');
   await page.keyboard.press('Enter');
   await expect(row(page, 'Bridge fill')).toBeFocused();
+  await expect.poll(() => storedNames(page)).toEqual(['Bridge fill']);
 
   await page.reload();
   await expect(row(page, 'Bridge fill')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test.describe('a name typed without Enter', () => {
+  const waysOut: [string, (page: Page) => Promise<unknown>][] = [
+    ['reloading', page => page.reload()],
+    ['going back in the browser', async page => {
+      await page.goBack();
+      await page.getByRole('button', { name: 'Open Song end' }).click();
+    }],
+    ['leaving for the library', async page => {
+      await page.getByRole('link', { name: 'Back to the library' }).click();
+      await page.getByRole('button', { name: 'Open Song end' }).click();
+    }],
+  ];
+
+  // Opened from the Library, so that going back stays inside the app.
+  async function openFromLibrary(page: Page) {
+    await openSeededSong(page, true);
+    await page.getByRole('link', { name: 'Back to the library' }).click();
+    await page.getByRole('button', { name: 'Open Song end' }).click();
+    await saveLoop(page).click();
+    await expect.poll(() => storedNames(page)).toEqual(['Loop 1']);
+  }
+
+  for (const [name, leaveAndReturn] of waysOut) {
+    test(`survives ${name}`, async ({ page }) => {
+      await openFromLibrary(page);
+      await page.keyboard.type('Bridge fill');
+      await leaveAndReturn(page);
+
+      await expect(row(page, 'Bridge fill')).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(() => storedNames(page)).toEqual(['Bridge fill']);
+    });
+  }
+
+  test('is gone for good after Escape', async ({ page }) => {
+    await openFromLibrary(page);
+    await page.keyboard.type('Bridge fill');
+    await page.keyboard.press('Escape');
+    await expect(row(page, 'Loop 1')).toBeFocused();
+
+    await page.reload();
+    await expect(row(page, 'Loop 1')).toHaveAttribute('aria-pressed', 'true');
+    expect(await storedNames(page)).toEqual(['Loop 1']);
+  });
 });
 
 test('switching to Mono keeps the Saved loops and the Loop region as they are now', async ({ page }) => {

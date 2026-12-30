@@ -18,12 +18,15 @@ interface SavedLoopsPanelProps {
   onSave: () => void;
   onPick: (loop: SavedLoop) => void;
   onRename: (id: string, name: string) => void;
+  // The name so far, on every change to it, and null once it is given up.
+  onTypeName: (id: string, name: string | null) => void;
   onRenamingChange: (id: string | null) => void;
   onDelete: (loop: SavedLoop) => void;
 }
 
-function NameField({ loop, onDone }: {
+function NameField({ loop, onType, onDone }: {
   loop: SavedLoop;
+  onType: (name: string) => void;
   onDone: (name: string | null, byKeyboard: boolean) => void;
 }) {
   const [draft, setDraft] = useState(loop.name);
@@ -37,7 +40,10 @@ function NameField({ loop, onDone }: {
       autoFocus
       aria-label={`Name of ${loop.name}`}
       onFocus={e => e.target.select()}
-      onChange={e => setDraft(e.target.value)}
+      onChange={e => {
+        setDraft(e.target.value);
+        onType(e.target.value);
+      }}
       onBlur={() => onDone(exitRef.current === 'Escape' ? null : draft, exitRef.current !== null)}
       onKeyDown={e => {
         if ((e.key !== 'Enter' && e.key !== 'Escape') || e.nativeEvent.isComposing) return;
@@ -51,12 +57,13 @@ function NameField({ loop, onDone }: {
   );
 }
 
-function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onRenamingChange, onDelete }: {
+function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onTypeName, onRenamingChange, onDelete }: {
   loop: SavedLoop;
   picked: boolean;
   renaming: boolean;
   onPick: (loop: SavedLoop) => void;
   onRename: (id: string, name: string) => void;
+  onTypeName: (id: string, name: string | null) => void;
   onRenamingChange: (id: string | null) => void;
   onDelete: (loop: SavedLoop) => void;
 }) {
@@ -85,8 +92,10 @@ function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onRenamingChan
         <div className="saved-loop-text">
           <NameField
             loop={loop}
+            onType={name => onTypeName(loop.id, name)}
             onDone={(name, byKeyboard) => {
-              if (name !== null) onRename(loop.id, name);
+              if (name === null) onTypeName(loop.id, null);
+              else onRename(loop.id, name);
               refocusRef.current = byKeyboard;
               onRenamingChange(null);
             }}
@@ -147,6 +156,7 @@ export function SavedLoopsPanel({
   onSave,
   onPick,
   onRename,
+  onTypeName,
   onRenamingChange,
   onDelete,
 }: SavedLoopsPanelProps) {
@@ -186,6 +196,7 @@ export function SavedLoopsPanel({
               renaming={saved.id === renamingId}
               onPick={onPick}
               onRename={onRename}
+              onTypeName={onTypeName}
               onRenamingChange={onRenamingChange}
               onDelete={loop => {
                 onDelete(loop);

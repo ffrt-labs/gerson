@@ -1,11 +1,11 @@
 /**
- * Saving Notes as they are typed. The page can close before a write reaches
- * the Song, and opening the Song again has to bring the text back.
+ * Saving Notes and names as they are typed. The page can close before a write
+ * reaches the Song, and opening the Song again has to bring the text back.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { defaultPracticeState, type Song } from '../../domain/types.ts';
-import { deleteSong, openSong, saveNote, savePractice, updateSavedLoops } from '../engine.ts';
+import { deleteSong, keepTypedLoopName, openSong, saveLoopName, saveNote, savePractice, updateSavedLoops } from '../engine.ts';
 import { NO_SAVED_LOOPS, addSavedLoop, renameSavedLoop } from '../savedLoops.ts';
 
 const db = vi.hoisted(() => ({ songs: new Map<string, unknown>(), failWrites: false }));
@@ -133,5 +133,33 @@ describe('saving a Note', () => {
 
     await saveNote('s', 'a', 'Am', storage);
     expect(notes(stored())).toEqual(['Am', undefined]);
+  });
+});
+
+describe('typing a name', () => {
+  const names = (song: Song | null | undefined) => song?.savedLoops?.loops.map(loop => loop.name);
+
+  it('is finished by opening the Song again, along with an unwritten Note', async () => {
+    keepTypedLoopName('s', 'a', 'Fi', storage);
+    keepTypedLoopName('s', 'a', 'Fill', storage);
+    keepTypedLoopName('s', 'b', '  ', storage);
+    db.failWrites = true;
+    await expect(saveNote('s', 'a', 'Am', storage)).rejects.toThrow();
+    db.failWrites = false;
+
+    await openSong('s', storage);
+    expect(names(stored())).toEqual(['Fill', 'Loop 2']);
+    expect(notes(stored())).toEqual(['Am', undefined]);
+    expect(storage.length).toBe(0);
+  });
+
+  it('leaves nothing behind once it is saved or given up', async () => {
+    keepTypedLoopName('s', 'a', 'Fill', storage);
+    await saveLoopName('s', 'a', 'Fill', storage);
+    keepTypedLoopName('s', 'b', 'Bri', storage);
+    keepTypedLoopName('s', 'b', null, storage);
+
+    expect(storage.length).toBe(0);
+    expect(names(await openSong('s', storage))).toEqual(['Fill', 'Loop 2']);
   });
 });
