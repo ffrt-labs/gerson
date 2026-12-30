@@ -125,6 +125,16 @@ test('clearing an unsaved Loop region offers it back', async ({ page }) => {
   await expect(caption(page)).toHaveText(SEEDED);
 });
 
+test('Undo of a cleared Loop region leaves looping off if it was off', async ({ page }) => {
+  await openSeededSong(page, true);
+  await loopToggle(page).click();
+  await page.getByRole('button', { name: 'Precision' }).click();
+  await clearButton(page).click();
+  await undo(page).click();
+  await expect(caption(page)).toHaveText(SEEDED);
+  await expect(loopToggle(page)).toHaveText(/Loop$/);
+});
+
 test('clearing a Saved loop loses nothing, but clearing an adjusted one does', async ({ page }) => {
   await openSeededSong(page, true);
   await saveLoop(page, 'Fill');
@@ -231,5 +241,17 @@ test.describe('on a phone', () => {
 
     await undo(page).tap();
     await expect(rows(page)).toHaveCount(1);
+  });
+
+  test('the notice is on screen after clearing, however far down the drawer is scrolled', async ({ page }) => {
+    await openSeededSong(page, true);
+    await page.getByRole('button', { name: 'Precision' }).tap();
+    await clearButton(page).scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await clearButton(page).tap();
+    await expect(notice(page).locator('.notice')).toBeInViewport({ ratio: 1 });
+
+    await undo(page).tap();
+    await expect(loopStart(page)).toHaveValue(/^0\.50?$/);
   });
 });

@@ -940,9 +940,12 @@
 
 /* ── Notice ──────────────────────────────────────────────────────────── */
 
-/* No height of its own, so the notice floats just above whatever follows it. */
+/* No height of its own, so the notice floats just above whatever follows it.
+   On a phone the open Precision drawer is taller than the screen and the page
+   scrolls; `top` then keeps the notice, which hangs above this, in view. */
 .notice-region {
-  position: relative;
+  position: sticky;
+  top: 82px;
   z-index: 5;
   flex: none;
   height: 0;
