@@ -1,11 +1,12 @@
 // Fails if dev-only code from src/dev/ (the /dev/playback harness, its RMS
-// probe, its e2e handle) made it into the production build (#103). Run after
-// `pnpm build`. Usage (from app/): pnpm check:dist
+// probe, its e2e handle; the /dev/recording prototype) made it into the
+// production build (#103). Run after `pnpm build`.
+// Usage (from app/): pnpm check:dist
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
-const MARKERS = ['__gersonPlaybackHarness', 'rmsProbe', 'PlaybackHarness'];
+const MARKERS = ['__gersonPlaybackHarness', 'rmsProbe', 'PlaybackHarness', 'RecordingPrototype', 'gerson-take-recorder'];
 
 const files = readdirSync(DIST, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && /\.(js|html|map)$/.test(entry.name))
