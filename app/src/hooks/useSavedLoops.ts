@@ -79,7 +79,7 @@ export function useSavedLoops({ song, region, loopEnabled, onSetRegion, onSeek }
   ), [savedLoops, region, loopEnabled]);
 
   const offerReplaced = useCallback((lost: LoopUndo | null) => {
-    if (lost) offerUndo('Loop region replaced', lost);
+    if (lost) offerUndo('Loop replaced', lost);
   }, [offerUndo]);
 
   // What the drawing now under way has replaced, offered back once it ends.
