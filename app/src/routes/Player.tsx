@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { keepTypedLoopName, openSong, saveLoopName, saveNote, savePractice, updateSavedLoops } from '../library/engine.ts';
-import { deleteSavedLoop, isUnsavedRegion, restoreSavedLoop, type LoopUndo } from '../library/loopUndo.ts';
-import { NO_SAVED_LOOPS, addSavedLoop, differsFromSaved, pickSavedLoop, pickedSavedLoop, renameSavedLoop, sameRegion, unpickSavedLoop, updateSavedLoop } from '../library/savedLoops.ts';
+import { isUnsavedRegion, type LoopUndo } from '../library/loopUndo.ts';
+import { NO_SAVED_LOOPS, addSavedLoop, deleteSavedLoop, differsFromSaved, pickSavedLoop, pickedSavedLoop, renameSavedLoop, restoreSavedLoop, sameRegion, unpickSavedLoop, updateSavedLoop } from '../library/savedLoops.ts';
 import { writeNote } from '../library/notes.ts';
 import { createTransport, type Transport } from '../playback/transport.ts';
 import { createPlaybackContext, sampleRateMismatch } from '../playback/context.ts';
@@ -428,7 +428,7 @@ export function Player() {
     const { undo } = notice;
     if (undo.kind === 'replaced') {
       commitLoop({ loop: undo.loop, loopEnabled: undo.loopEnabled });
-      changeSavedLoops(current => ({ ...current, pickedId: undo.pickedId }));
+      changeSavedLoops(current => pickSavedLoop(current, undo.pickedId));
     } else {
       const { regionWhenPicked } = undo;
       const pick = regionWhenPicked !== null && practice.loop !== null && sameRegion(regionWhenPicked, practice.loop);
