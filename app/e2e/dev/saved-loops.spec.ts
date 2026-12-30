@@ -93,6 +93,31 @@ test('a Saved loop can be renamed later', async ({ page }) => {
   await expect(row(page, 'Bridge fill')).toHaveAttribute('aria-pressed', 'true');
 });
 
+// The hit targets a design floor applies to, and the ring every control has.
+async function expectNameField(page: Page, minHeightPx: number) {
+  await saveLoop(page).click();
+  await page.keyboard.press('Escape');
+  const before = (await rows(page).boundingBox())!;
+  await page.getByRole('button', { name: 'Rename Loop 1' }).click();
+  expect((await nameField(page).boundingBox())!.height).toBeGreaterThanOrEqual(minHeightPx);
+  await expect(nameField(page)).toHaveCSS('outline-style', 'solid');
+  await expect(nameField(page)).toHaveCSS('outline-offset', '2px');
+  // Opening it moves nothing below, and the list cuts nothing off the ring.
+  expect(await rows(page).boundingBox()).toEqual(before);
+  const field = (await nameField(page).boundingBox())!;
+  expect(field.y - before.y).toBeGreaterThanOrEqual(4);
+  expect(before.y + before.height - field.y - field.height).toBeGreaterThanOrEqual(4);
+}
+
+test('the name field is big enough to hit and shows its focus', async ({ page }) => {
+  await openSeededSong(page, true);
+  await expectNameField(page, 38);
+  await page.keyboard.press('Enter');
+  const note = page.getByRole('textbox', { name: 'Note on Loop 1' });
+  await note.focus();
+  await expect(note).toHaveCSS('outline-style', 'solid');
+});
+
 test.describe('a name typed without Enter', () => {
   const waysOut: [string, (page: Page) => Promise<unknown>][] = [
     ['reloading', page => page.reload()],
@@ -242,6 +267,11 @@ test.describe('while switching to Mono reloads the Song', () => {
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('the name field is big enough for a finger', async ({ page }) => {
+    await openSeededSong(page, true);
+    await expectNameField(page, 44);
+  });
 
   test('Saved loops can be saved and picked', async ({ page }) => {
     await openSeededSong(page, true);

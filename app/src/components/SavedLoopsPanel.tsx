@@ -89,7 +89,7 @@ function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onTypeName, on
   return (
     <li className={`saved-loop${picked ? ' saved-loop--picked' : ''}`}>
       {renaming ? (
-        <div className="saved-loop-text">
+        <div className="saved-loop-text saved-loop-text--renaming">
           <NameField
             loop={loop}
             onType={name => onTypeName(loop.id, name)}
@@ -119,22 +119,24 @@ function SavedLoopRow({ loop, picked, renaming, onPick, onRename, onTypeName, on
             {times}
           </button>
           {picked && <span className="badge badge--loop">Picked</span>}
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon saved-loop-rename"
-            aria-label={`Rename ${loop.name}`}
-            onClick={() => onRenamingChange(loop.id)}
-          >
-            <span className="icon" aria-hidden="true">edit</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--danger btn--icon saved-loop-delete"
-            aria-label={`Delete ${loop.name}`}
-            onClick={() => onDelete(loop)}
-          >
-            <span className="icon" aria-hidden="true">delete</span>
-          </button>
+          <div className="saved-loop-actions">
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon saved-loop-rename"
+              aria-label={`Rename ${loop.name}`}
+              onClick={() => onRenamingChange(loop.id)}
+            >
+              <span className="icon" aria-hidden="true">edit</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost btn--danger btn--icon saved-loop-delete"
+              aria-label={`Delete ${loop.name}`}
+              onClick={() => onDelete(loop)}
+            >
+              <span className="icon" aria-hidden="true">delete</span>
+            </button>
+          </div>
         </>
       )}
     </li>
@@ -166,18 +168,20 @@ export function SavedLoopsPanel({
     <section className="saved-loops" aria-label="Saved loops" ref={panelRef} tabIndex={-1}>
       <header className="saved-loops-header">
         <span className="legend">Saved loops</span>
-        {actions}
-        <button
-          type="button"
-          className="btn btn--secondary btn--dense saved-loops-save"
-          aria-keyshortcuts="S"
-          disabled={!loop}
-          onClick={onSave}
-        >
-          <span className="icon" aria-hidden="true">add</span>
-          Save loop
-          <span className="mono saved-loops-key" aria-hidden="true">S</span>
-        </button>
+        <div className="saved-loops-header-actions">
+          {actions}
+          <button
+            type="button"
+            className="btn btn--secondary btn--dense saved-loops-save"
+            aria-keyshortcuts="S"
+            disabled={!loop}
+            onClick={onSave}
+          >
+            <span className="icon" aria-hidden="true">add</span>
+            Save loop
+            <span className="mono saved-loops-key" aria-hidden="true">S</span>
+          </button>
+        </div>
       </header>
 
       {adjustedNotice}
