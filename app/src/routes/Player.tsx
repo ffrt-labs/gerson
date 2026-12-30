@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getSong } from '../storage/db.ts';
-import { savePractice } from '../library/engine.ts';
+import { openSong, savePractice } from '../library/engine.ts';
+import { differsFromSaved } from '../library/savedLoops.ts';
 import { createTransport, type Transport } from '../playback/transport.ts';
 import { createPlaybackContext, sampleRateMismatch } from '../playback/context.ts';
 import { playFromPlayhead, stopAtSongEnd } from '../playback/songEnd.ts';
@@ -12,11 +12,18 @@ import { getVolumePreference, setVolumePreference } from '../playback/volumePref
 import { loadSongPeaks } from '../waveform/loadPeaks.ts';
 import { mixPeaks } from '../waveform/mix.ts';
 import { WaveformStage } from '../components/WaveformStage.tsx';
+import { SavedLoopsPanel } from '../components/SavedLoopsPanel.tsx';
+import { AdjustedLoopNotice } from '../components/AdjustedLoopNotice.tsx';
+import { CopyNotesButton } from '../components/CopyNotesButton.tsx';
+import { NoteField } from '../components/NoteField.tsx';
+import { Notice } from '../components/Notice.tsx';
 import { StemCard } from '../components/StemCard.tsx';
 import { TransportDock } from '../components/TransportDock.tsx';
 import { ExportSheet } from '../components/ExportSheet.tsx';
 import { PrecisionDrawer, type LoopField } from '../components/PrecisionDrawer.tsx';
 import { OfflineChip } from '../components/OfflineChip.tsx';
+import { useCompactLayout } from '../hooks/useCompactLayout.ts';
+import { useSavedLoops } from '../hooks/useSavedLoops.ts';
 import { formatClock, formatDiskSize } from '../format/units.ts';
 import {
   LOOP_STEP_SEC,
@@ -69,24 +76,20 @@ export function Player() {
   // Keyed by id, so a stale result from a previous id reads as loading
   // rather than flashing the old Song.
   const [result, setResult] = useState<{ id: string; song: Song | null } | null>(null);
-
-  useEffect(() => {
-    if (!id) return;
-    let cancelled = false;
-    getSong(id).then(found => {
-      if (!cancelled) setResult({ id, song: found ?? null });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
+  const [practice, setPractice] = useState<PracticeState>(defaultPracticeState());
+  // The same Practice state, for the loading effect below: it finishes long
+  // after it starts, and has to apply what is set by then.
+  const practiceRef = useRef(practice);
+  const showPractice = useCallback((next: PracticeState) => {
+    practiceRef.current = next;
+    setPractice(next);
+  }, []);
 
   // undefined = loading (or stale for a previous id), null = Song not found.
   const song = result && result.id === id ? result.song : undefined;
 
   const [loadState, setLoadState] = useState<LoadState | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [practice, setPractice] = useState<PracticeState>(defaultPracticeState());
   // A device-level preference in localStorage, not part of Practice state
   // (§4.5) — the same library may want different answers on different
   // machines, so it's read once per mount rather than carried on the Song.
@@ -105,6 +108,7 @@ export function Player() {
   // new domain concepts.
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [precisionOpen, setPrecisionOpen] = useState(false);
+  const compact = useCompactLayout();
   const sessionRef = useRef<Session | null>(null);
 
   // A stale result from a previous Song reads as 'loading', not an error
@@ -145,21 +149,28 @@ export function Player() {
         }
         sessionRef.current = { transport, audioContext, durationSec: song.durationSec };
 
-        // Reopening a Song applies its saved Practice state (tempo,
-        // per-stem gain/mute) live, but never the momentary gestures —
-        // solo is off and the playhead sits at 0, or at the loop start
-        // when a loop is set.
-        transport.setRate(song.practice.tempo);
+        // The Song's Practice state (tempo, per-stem gain/mute) applies as
+        // it is now, not as it was when loading began: the controls stay
+        // usable while a mono change reloads the Song. Never the momentary
+        // gestures — solo is off and the playhead sits at 0, or at the loop
+        // start when a loop is set. From here on every control reaches this
+        // transport itself, so nothing after the next await may reset one.
+        const current = practiceRef.current;
+        transport.setRate(current.tempo);
         // Read from storage, not state: a new volume must not re-run this
         // effect, which would reload the whole Song.
         transport.setVolume(getVolumePreference());
         for (const role of ROLES) {
-          transport.setGain(role, song.practice.stems[role].gain);
-          transport.setMuted(role, song.practice.stems[role].muted);
+          transport.setGain(role, current.stems[role].gain);
+          transport.setMuted(role, current.stems[role].muted);
         }
-        transport.setLoop(effectiveLoop(song.practice));
-        const startAt = song.practice.loop?.startSec ?? 0;
+        transport.setLoop(effectiveLoop(current));
+        const startAt = current.loop?.startSec ?? 0;
         if (startAt > 0) transport.seek(startAt);
+        setPlaying(false);
+        setSolo(NO_SOLO);
+        setPosition(startAt);
+        lastPositionRef.current = startAt;
 
         // Peaks are read only now, not earlier: createTransport just ran
         // loadSongStem for every Role, and that's the repair path (§3.4)
@@ -171,11 +182,6 @@ export function Player() {
         const peaksByRole = {} as Record<Role, Int8Array>;
         ROLES.forEach((role, i) => { peaksByRole[role] = loadedPeaks[i]; });
 
-        setPlaying(false);
-        setPractice(song.practice);
-        setSolo(NO_SOLO);
-        setPosition(startAt);
-        lastPositionRef.current = startAt;
         setPeaks(peaksByRole);
         setLoadState({ songId, status: 'ready', error: null });
       })
@@ -238,9 +244,9 @@ export function Player() {
   // Song's single Practice state is overwritten on every change, never
   // versioned (spec: exactly one Practice state per Song).
   const persistPractice = useCallback((next: PracticeState) => {
-    setPractice(next);
+    showPractice(next);
     if (song) void savePractice(song.id, next);
-  }, [song]);
+  }, [song, showPractice]);
 
   const changeRate = useCallback((next: number) => {
     sessionRef.current?.transport.setRate(next);
@@ -268,61 +274,84 @@ export function Player() {
   // included — writing whichever of `loop`/`loopEnabled` the caller passes
   // to Practice state, and pushing the *effective* region (null unless
   // enabled) to the transport in the same call.
-  const commitLoop = useCallback((patch: Partial<Pick<PracticeState, 'loop' | 'loopEnabled'>>) => {
+  const commitLoopRegion = useCallback((patch: Partial<Pick<PracticeState, 'loop' | 'loopEnabled'>>) => {
     const next: PracticeState = { ...practice, ...patch };
     sessionRef.current?.transport.setLoop(effectiveLoop(next));
     persistPractice(next);
   }, [practice, persistPractice]);
 
-  // The only handler the loop lane's drag calls — create, resize, and move
-  // all land here (§5.4). Force-enables looping: dragging in the lane is a
-  // clear signal of intent to loop, unlike typing an exact number into an
-  // already-set-up region (the numeric edits below leave enabled alone).
-  const changeLoop = useCallback((region: LoopRegion) => {
-    commitLoop({ loop: region, loopEnabled: true });
-  }, [commitLoop]);
+  const setLoopRegion = useCallback((region: LoopRegion, loopEnabled: boolean) => {
+    commitLoopRegion({ loop: region, loopEnabled });
+  }, [commitLoopRegion]);
 
-  const toggleLoop = useCallback(() => {
-    commitLoop({ loopEnabled: !practice.loopEnabled });
-  }, [commitLoop, practice.loopEnabled]);
+  // Kept apart from persistPractice: Saved loops are not Practice state.
+  const { savedLoops, picked, renamingId, notice, ...savedLoopActions } = useSavedLoops({
+    song,
+    region: practice.loop,
+    loopEnabled: practice.loopEnabled,
+    onSetRegion: setLoopRegion,
+    onSeek: seekToPosition,
+  });
+  const { show: showSavedLoops, save: saveRegion, unpick } = savedLoopActions;
+  const pickedLoopId = picked?.id ?? null;
 
-  // Clearing is the one action that discards the region itself, so it turns
-  // the toggle off too — leaving `loopEnabled` on with nothing to repeat
-  // would show an engaged Loop button governing nothing.
-  const clearLoop = useCallback(() => {
-    commitLoop({ loop: null, loopEnabled: false });
-  }, [commitLoop]);
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    openSong(id).then(found => {
+      if (cancelled) return;
+      setResult({ id, song: found ?? null });
+      showPractice(found?.practice ?? defaultPracticeState());
+      showSavedLoops(found?.savedLoops);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, showPractice, showSavedLoops]);
+
+  const toggleLooping = useCallback(() => {
+    commitLoopRegion({ loopEnabled: !practice.loopEnabled });
+  }, [commitLoopRegion, practice.loopEnabled]);
+
+  // Clearing leaves no Loop region at all, so it turns the toggle off too —
+  // leaving `loopEnabled` on with nothing to repeat would show an engaged
+  // Loop button governing nothing. An unsaved Loop region is lost here
+  // without an Undo; whether to offer one is still to be decided (#117).
+  const clearLoopRegion = useCallback(() => {
+    commitLoopRegion({ loop: null, loopEnabled: false });
+    unpick();
+  }, [commitLoopRegion, unpick]);
 
   // Set-loop-start/end from the playhead (§5.4's load-bearing precision
   // path) — placing an edge by ear rather than by eye. With no region yet,
   // this seeds one running to the nearest song boundary. Also
-  // force-enables, same reasoning as changeLoop above.
+  // force-enables, same reasoning as dragging in the lane.
   const setLoopStartFromPlayhead = useCallback(() => {
     if (!song) return;
-    commitLoop({ loop: setStartFromPlayhead(practice.loop, position, song.durationSec), loopEnabled: true });
-  }, [song, practice.loop, position, commitLoop]);
+    commitLoopRegion({ loop: setStartFromPlayhead(practice.loop, position, song.durationSec), loopEnabled: true });
+  }, [song, practice.loop, position, commitLoopRegion]);
 
   const setLoopEndFromPlayhead = useCallback(() => {
     if (!song) return;
-    commitLoop({ loop: setEndFromPlayhead(practice.loop, position, song.durationSec), loopEnabled: true });
-  }, [song, practice.loop, position, commitLoop]);
+    commitLoopRegion({ loop: setEndFromPlayhead(practice.loop, position, song.durationSec), loopEnabled: true });
+  }, [song, practice.loop, position, commitLoopRegion]);
 
   // The three numeric readouts, typed or stepped directly — these leave the
   // enabled state exactly as it was, unlike drag/set-from-playhead.
   const editLoopField = useCallback((field: LoopField, value: number) => {
     if (!practice.loop || !song || !Number.isFinite(value)) return;
     const region = practice.loop;
-    if (field === 'start') commitLoop({ loop: resizeStart(region, value) });
-    else if (field === 'end') commitLoop({ loop: resizeEnd(region, value, song.durationSec) });
-    else commitLoop({ loop: setLength(region, value, song.durationSec) });
-  }, [practice.loop, song, commitLoop]);
+    if (field === 'start') commitLoopRegion({ loop: resizeStart(region, value) });
+    else if (field === 'end') commitLoopRegion({ loop: resizeEnd(region, value, song.durationSec) });
+    else commitLoopRegion({ loop: setLength(region, value, song.durationSec) });
+  }, [practice.loop, song, commitLoopRegion]);
 
   // Shifts the whole region, preserving its length — the gesture behind
   // both the drawer's four nudge buttons and the bare arrow keys.
   const nudgeRegion = useCallback((deltaSec: number) => {
     if (!practice.loop || !song) return;
-    commitLoop({ loop: moveRegion(practice.loop, deltaSec, song.durationSec) });
-  }, [practice.loop, song, commitLoop]);
+    commitLoopRegion({ loop: moveRegion(practice.loop, deltaSec, song.durationSec) });
+  }, [practice.loop, song, commitLoopRegion]);
 
   // `←`/`→` move whichever readout has focus, and the whole region when
   // none does — so the keys do something useful whether or not the drawer
@@ -330,15 +359,19 @@ export function Player() {
   const nudgeFromKeyboard = useCallback((deltaSec: number) => {
     if (!practice.loop || !song) return;
     const region = practice.loop;
-    if (focusedLoopField === 'start') commitLoop({ loop: resizeStart(region, region.startSec + deltaSec) });
-    else if (focusedLoopField === 'end') commitLoop({ loop: resizeEnd(region, region.endSec + deltaSec, song.durationSec) });
-    else if (focusedLoopField === 'length') commitLoop({ loop: setLength(region, region.endSec - region.startSec + deltaSec, song.durationSec) });
+    if (focusedLoopField === 'start') commitLoopRegion({ loop: resizeStart(region, region.startSec + deltaSec) });
+    else if (focusedLoopField === 'end') commitLoopRegion({ loop: resizeEnd(region, region.endSec + deltaSec, song.durationSec) });
+    else if (focusedLoopField === 'length') commitLoopRegion({ loop: setLength(region, region.endSec - region.startSec + deltaSec, song.durationSec) });
     else nudgeRegion(deltaSec);
-  }, [practice.loop, focusedLoopField, song, commitLoop, nudgeRegion]);
+  }, [practice.loop, focusedLoopField, song, commitLoopRegion, nudgeRegion]);
 
   const seekLoopStart = useCallback(() => {
     if (practice.loop) seekToPosition(practice.loop.startSec);
   }, [practice.loop, seekToPosition]);
+
+  const saveLoop = useCallback(() => {
+    if (loadStatus === 'ready') saveRegion();
+  }, [loadStatus, saveRegion]);
 
   const changeStemGain = useCallback((role: Role, value: number) => {
     sessionRef.current?.transport.setGain(role, value);
@@ -427,14 +460,19 @@ export function Player() {
       } else if (e.key === ']') {
         setLoopEndFromPlayhead();
       } else if (e.key.toLowerCase() === 'l') {
-        toggleLoop();
+        toggleLooping();
+      } else if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Saving focuses the name field before this key is done; without
+        // this the "s" would be typed into it.
+        e.preventDefault();
+        if (!e.repeat) saveLoop();
       } else if (e.key >= '1' && e.key <= '4') {
         toggleStemMuted(ROLES[Number(e.key) - 1]);
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusedLoopField, nudgeFromKeyboard, playing, play, pause, setLoopStartFromPlayhead, setLoopEndFromPlayhead, toggleLoop, toggleStemMuted]);
+  }, [focusedLoopField, nudgeFromKeyboard, playing, play, pause, setLoopStartFromPlayhead, setLoopEndFromPlayhead, toggleLooping, saveLoop, toggleStemMuted]);
 
   // Computed straight from duration — the half of the memory policy we
   // know exactly, before a byte of this Song is decoded (§4.5).
@@ -442,6 +480,20 @@ export function Player() {
   const memoryOverBudget = song ? exceedsBudget(memoryBytes) : false;
 
   const ready = song && loadStatus === 'ready';
+
+  // Shown in one place at a time: the Precision drawer covers the Saved
+  // loops panel, so while it is open the notice moves there.
+  const adjustedNotice = picked && practice.loop && differsFromSaved(picked, practice.loop) ? (
+    <AdjustedLoopNotice
+      picked={picked}
+      onUpdate={savedLoopActions.updateToRegion}
+      onSaveAsNew={() => {
+        // On a phone the drawer would hide the name field this opens.
+        if (compact) setPrecisionOpen(false);
+        saveLoop();
+      }}
+    />
+  ) : null;
 
   return (
     <div className="app-frame player">
@@ -502,8 +554,27 @@ export function Player() {
               onSeek={seekToPosition}
               loop={practice.loop}
               loopEnabled={practice.loopEnabled}
-              onChangeLoop={changeLoop}
+              onDragRegion={savedLoopActions.dragRegion}
+              savedLoops={savedLoops}
+              pickedLoopId={pickedLoopId}
+              onPickLoop={savedLoopActions.pick}
             />
+
+            <SavedLoopsPanel
+              savedLoops={savedLoops}
+              pickedId={pickedLoopId}
+              region={practice.loop}
+              renamingId={renamingId}
+              adjustedNotice={precisionOpen ? null : adjustedNotice}
+              actions={<CopyNotesButton title={song.title} savedLoops={savedLoops} />}
+              onSave={saveLoop}
+              onPick={savedLoopActions.pick}
+              onRename={savedLoopActions.rename}
+              onTypeName={savedLoopActions.typeName}
+              onRenamingChange={savedLoopActions.setRenamingId}
+              onDelete={savedLoopActions.remove}
+            />
+            {picked && <NoteField key={picked.id} loop={picked} onChange={savedLoopActions.changeNote} />}
 
             <p className="legend legend--sm stem-grid-legend">
               <span className="stem-grid-legend-wide">Stems</span>
@@ -534,14 +605,17 @@ export function Player() {
         )}
       </main>
 
+      {ready && <Notice notice={notice} onUndo={savedLoopActions.undoLost} onDismiss={savedLoopActions.dismissNotice} />}
+
       {ready && precisionOpen && (
         <PrecisionDrawer
           loop={practice.loop}
           mono={mono}
+          adjustedNotice={adjustedNotice}
           onClose={() => setPrecisionOpen(false)}
           onEditLoopField={editLoopField}
           onNudgeRegion={nudgeRegion}
-          onClearLoop={clearLoop}
+          onClearLoop={clearLoopRegion}
           onSetLoopStart={setLoopStartFromPlayhead}
           onSetLoopEnd={setLoopEndFromPlayhead}
           onSeek={seekToPosition}
@@ -566,7 +640,7 @@ export function Player() {
           onChangeRate={changeRate}
           onResetRate={resetRate}
           onChangeVolume={changeVolume}
-          onToggleLoop={toggleLoop}
+          onToggleLoop={toggleLooping}
           onSetLoopStart={setLoopStartFromPlayhead}
           onSetLoopEnd={setLoopEndFromPlayhead}
           onTogglePrecision={() => setPrecisionOpen(v => !v)}

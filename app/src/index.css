@@ -231,6 +231,76 @@
   overflow: hidden;
 }
 
+/* Saved loops, over their part of the waveform. `clip`, not `hidden`: focusing
+   a bar outside the view must not scroll the row out of line with the lane. */
+.saved-loop-bars {
+  position: relative;
+  overflow: clip;
+  background: var(--surface-inset);
+}
+
+/* Amber, because amber means "loop" (tokens.css), but only at the edges: a
+   block of it is the Loop region. The thick edge is where the Saved loop
+   starts, which a widened short bar would not show otherwise. A name that does not fit wraps onto a second
+   line, which the bar hides; the zero-width first item is what lets it. */
+.saved-loop-bar {
+  position: absolute;
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--loop-border);
+  border-left: 3px solid var(--loop);
+  border-radius: var(--radius-chip);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.saved-loop-bar::before {
+  content: '';
+  height: 100%;
+}
+
+.saved-loop-bar:hover {
+  background: var(--surface-control);
+}
+
+.saved-loop-bar--picked,
+.saved-loop-bar--picked:hover {
+  border-color: var(--loop);
+  background: var(--loop-region-wash);
+  color: var(--loop);
+}
+
+.saved-loop-bar--cut-left {
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.saved-loop-bar--cut-right {
+  border-right: none;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* Inside the bar: the row clips, so an outer ring would be cut off. */
+.saved-loop-bar:focus-visible {
+  outline-offset: -2px;
+}
+
+.saved-loop-bar-name {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-3xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .loop-lane {
   position: relative;
   background: var(--surface-raised);
@@ -300,6 +370,258 @@
   width: 2px;
   margin-left: -1px;
   background: var(--accent);
+}
+
+/* ── Saved loops ─────────────────────────────────────────────────────── */
+
+.saved-loops {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: var(--space-4);
+}
+
+.saved-loops-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.saved-loops-header-actions {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.saved-loops-key {
+  color: var(--text-tertiary);
+}
+
+.saved-loops-empty {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* Amber like the loop it is about, and quiet: a state, not a warning. */
+.adjusted-loop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--loop-border);
+}
+
+.adjusted-loop-text {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adjusted-loop-text strong {
+  font-weight: 500;
+  color: var(--loop);
+}
+
+.adjusted-loop-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+}
+
+/* A long list scrolls in place rather than pushing the Stems out of reach. */
+.saved-loops-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: var(--space-3);
+  max-height: 232px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.saved-loop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  /* Fits the open name field and its focus ring, so opening it moves nothing. */
+  min-height: 64px;
+  padding-right: var(--space-3);
+  background: var(--surface-card);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+}
+
+/* Amber, because amber means "loop" (tokens.css). */
+.saved-loop--picked {
+  border-color: var(--loop-border);
+}
+
+.saved-loop-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--space-5);
+}
+
+/* The name field takes the room the padding had. */
+.saved-loop-text--renaming {
+  padding-block: 0;
+}
+
+.saved-loop-pick {
+  align-self: stretch;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.saved-loop-pick:hover {
+  background: var(--surface-control);
+}
+
+/* Inside the row: the list scrolls, so an outer ring would be clipped. */
+.saved-loop-pick:focus-visible {
+  outline-offset: -2px;
+}
+
+.saved-loop-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-loop-times {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-3xs);
+  color: var(--text-secondary);
+}
+
+.saved-loop--picked .saved-loop-times {
+  color: var(--loop);
+}
+
+.saved-loop-arrow {
+  font-size: 13px;
+}
+
+.saved-loop-name-input {
+  width: 100%;
+  height: var(--tap-min);
+  padding: 0 var(--space-3);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-xs);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.saved-loop-actions {
+  display: flex;
+}
+
+.saved-loop-rename,
+.saved-loop-delete {
+  border-color: transparent;
+}
+
+/* A long name gives way before the "Note" beside it does. */
+.saved-loop-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  max-width: 100%;
+}
+
+/* The result hangs below the button, over whatever is there, so showing it
+   moves nothing. */
+.copy-notes {
+  position: relative;
+}
+
+.copy-notes-result {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-control);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.copy-notes-result .icon {
+  font-size: 16px;
+  color: var(--accent);
+}
+
+.copy-notes-result--failed .icon {
+  color: var(--danger);
+}
+
+/* ── Note ────────────────────────────────────────────────────────────── */
+
+.note {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.note-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.note-loop-name {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-text {
+  width: 100%;
+  min-height: 72px;
+  padding: var(--space-4) var(--space-5);
+  overflow: auto;
+  resize: vertical;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre;
+}
+
+.note-text::placeholder {
+  color: var(--text-tertiary);
 }
 
 /* ── Stem cards ──────────────────────────────────────────────────────── */
@@ -609,9 +931,51 @@
   color: var(--text-secondary);
 }
 
+/* ── Notice ──────────────────────────────────────────────────────────── */
+
+/* No height of its own, so the notice floats just above whatever follows it. */
+.notice-region {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  height: 0;
+}
+
+.notice {
+  position: absolute;
+  bottom: var(--space-5);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  width: max-content;
+  max-width: min(480px, calc(100% - 2 * var(--space-6)));
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-7);
+  transform: translateX(-50%);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-raised);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  animation: fade-in 180ms ease-out;
+}
+
+.notice-message {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice-undo {
+  flex: none;
+}
+
 /* ── Precision drawer ────────────────────────────────────────────────── */
 
 .precision {
+  position: relative;
   flex: none;
   background: var(--surface-raised);
   border-top: 1px solid var(--border-raised);
@@ -654,6 +1018,23 @@
 
 .precision-hide {
   margin-left: auto;
+}
+
+/* In the header's free space, so its coming and going never moves the
+   controls the user is pressing. */
+.precision-adjusted {
+  position: absolute;
+  top: 0;
+  left: 140px;
+  right: 100px;
+  display: flex;
+  align-items: center;
+  height: 52px;
+}
+
+/* One line, however long the name: the header is no taller than that. */
+.precision-adjusted .adjusted-loop {
+  flex-wrap: nowrap;
 }
 
 .precision-groups {
@@ -1564,7 +1945,8 @@
 /*
  * Mobile (design 2d), from ~700px down. Playback only: separation needs a
  * desktop, and the design says so rather than offering a control that
- * fails. Every hit target here is at least 44px.
+ * fails. Every hit target here is at least 44px, except the Saved loop bars:
+ * see SAVED_LOOP_BAR_COMPACT_PX in WaveformStage.tsx.
  */
 @media (max-width: 700px) {
   .app-header {
@@ -1637,6 +2019,40 @@
 
   .stem-card-toggles .btn {
     min-height: var(--tap-default);
+  }
+
+  .saved-loops-save,
+  .notice-undo {
+    min-height: var(--tap-default);
+  }
+
+  .adjusted-loop-actions .btn,
+  .copy-notes-button {
+    min-height: var(--tap-default);
+  }
+
+  .saved-loop-rename,
+  .saved-loop-delete {
+    width: var(--tap-default);
+    min-height: var(--tap-default);
+  }
+
+  .saved-loop {
+    min-height: 70px;
+  }
+
+  .saved-loop-name-input {
+    height: var(--tap-default);
+  }
+
+  /* 16px is the smallest text iOS focuses without zooming the page in. */
+  .saved-loop-name-input,
+  .note-text {
+    font-size: var(--text-lg);
+  }
+
+  .saved-loops-key {
+    display: none;
   }
 
   .stage-caption-values {
@@ -1747,6 +2163,21 @@
 
   .precision-groups {
     flex-direction: column;
+  }
+
+  /* No room in the header here: it sticks to the bottom of the screen. */
+  .precision-adjusted {
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    height: auto;
+    padding: var(--space-4) var(--space-6);
+    background: var(--surface-raised);
+    border-top: 1px solid var(--border-raised);
+  }
+
+  .precision-adjusted .adjusted-loop {
+    flex-wrap: wrap;
   }
 
   .precision-divider {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { LoopRegion } from '../domain/types.ts';
 import { LOOP_STEP_SEC } from '../waveform/loop.ts';
 
@@ -7,6 +7,8 @@ export type LoopField = 'start' | 'end' | 'length';
 interface PrecisionDrawerProps {
   loop: LoopRegion | null;
   mono: boolean;
+  // The AdjustedLoopNotice, or null: this drawer covers the Saved loops panel.
+  adjustedNotice: ReactNode;
   onClose: () => void;
   onEditLoopField: (field: LoopField, value: number) => void;
   onNudgeRegion: (deltaSec: number) => void;
@@ -99,6 +101,7 @@ function LoopFieldWell({
 export function PrecisionDrawer({
   loop,
   mono,
+  adjustedNotice,
   onClose,
   onEditLoopField,
   onNudgeRegion,
@@ -253,10 +256,12 @@ export function PrecisionDrawer({
           </p>
           {/* The hints must not lie — every binding here is bound in Player. */}
           <span className="legend legend--sm precision-shortcuts">
-            Space play · [ ] set A B · L loop · arrows nudge · 1–4 mute
+            Space play · [ ] set A B · L loop · S save loop · arrows nudge · 1–4 mute
           </span>
         </div>
       </div>
+
+      {adjustedNotice && <div className="precision-adjusted">{adjustedNotice}</div>}
     </section>
   );
 }
