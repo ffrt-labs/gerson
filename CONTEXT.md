@@ -56,6 +56,12 @@ long — separating a longer one needs more memory than a browser can give, so a
 length is refused when it is added and never becomes a Separation.
 _Avoid_: Original, source file, master, upload
 
+**Take**:
+One performance the user recorded over a Song, on any instrument, kept with the Tempo it was played
+at. Follows the Song's Tempo when played back. A Song can have any number, but at most one is heard at
+a time. Never a Stem, and has no Role: a bass Take does not replace the bass Stem.
+_Avoid_: Recording (that is the original audio file), performance, overdub, track
+
 **Separation**:
 The work of turning one uploaded recording into four Stems, and the thing that exists in the library
 while that work is pending. Becomes a Song when it succeeds; leaves nothing behind when cancelled. A
