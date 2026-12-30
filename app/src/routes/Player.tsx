@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getSong } from '../storage/db.ts';
-import { savePractice } from '../library/engine.ts';
+import { savePractice, updateSavedLoops } from '../library/engine.ts';
+import { NO_SAVED_LOOPS, addSavedLoop, pickSavedLoop, renameSavedLoop } from '../library/savedLoops.ts';
 import { createTransport, type Transport } from '../playback/transport.ts';
 import { createPlaybackContext, sampleRateMismatch } from '../playback/context.ts';
 import { playFromPlayhead, stopAtSongEnd } from '../playback/songEnd.ts';
@@ -12,6 +13,7 @@ import { getVolumePreference, setVolumePreference } from '../playback/volumePref
 import { loadSongPeaks } from '../waveform/loadPeaks.ts';
 import { mixPeaks } from '../waveform/mix.ts';
 import { WaveformStage } from '../components/WaveformStage.tsx';
+import { SavedLoopsPanel } from '../components/SavedLoopsPanel.tsx';
 import { StemCard } from '../components/StemCard.tsx';
 import { TransportDock } from '../components/TransportDock.tsx';
 import { ExportSheet } from '../components/ExportSheet.tsx';
@@ -27,7 +29,7 @@ import {
   setStartFromPlayhead,
   setEndFromPlayhead,
 } from '../waveform/loop.ts';
-import { ROLES, defaultPracticeState, type LoopRegion, type PracticeState, type Role, type Song } from '../domain/types.ts';
+import { ROLES, defaultPracticeState, type LoopRegion, type PracticeState, type Role, type SavedLoop, type SavedLoops, type Song } from '../domain/types.ts';
 
 const NO_SOLO: Record<Role, boolean> = { vocals: false, drums: false, bass: false, other: false };
 
@@ -69,12 +71,18 @@ export function Player() {
   // Keyed by id, so a stale result from a previous id reads as loading
   // rather than flashing the old Song.
   const [result, setResult] = useState<{ id: string; song: Song | null } | null>(null);
+  const [savedLoops, setSavedLoops] = useState<SavedLoops>(NO_SAVED_LOOPS);
+  // The Saved loop whose name field is open.
+  const [renamingId, setRenamingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
     getSong(id).then(found => {
-      if (!cancelled) setResult({ id, song: found ?? null });
+      if (cancelled) return;
+      setResult({ id, song: found ?? null });
+      setSavedLoops(found?.savedLoops ?? NO_SAVED_LOOPS);
+      setRenamingId(null);
     });
     return () => {
       cancelled = true;
@@ -251,12 +259,15 @@ export function Player() {
 
   // The mono override (§4.5): a manual, always-available preference stored
   // in localStorage, never in Practice state. Toggling it rebuilds the
-  // session (see the effect above) rather than adjusting live.
+  // session (see the effect above) rather than adjusting live. The rebuild
+  // applies the Song's Practice state, so it is given the current one: the
+  // one the Song was opened with would undo every change made since.
   const toggleMono = useCallback(() => {
     const next = !mono;
     setMonoPreference(next);
     setMono(next);
-  }, [mono]);
+    if (song) setResult({ id: song.id, song: { ...song, practice } });
+  }, [mono, song, practice]);
 
   const changeVolume = useCallback((next: number) => {
     sessionRef.current?.transport.setVolume(next);
@@ -339,6 +350,36 @@ export function Player() {
   const seekLoopStart = useCallback(() => {
     if (practice.loop) seekToPosition(practice.loop.startSec);
   }, [practice.loop, seekToPosition]);
+
+  // One change to the Saved loops, applied to what is shown and to what is
+  // stored. Never part of persistPractice: they are not Practice state.
+  const changeSavedLoops = useCallback((change: (saved: SavedLoops) => SavedLoops) => {
+    if (!song) return;
+    setSavedLoops(change);
+    void updateSavedLoops(song.id, change);
+  }, [song]);
+
+  // Saves at once under an automatic name, then leaves that name ready to
+  // type over.
+  const saveLoop = useCallback(() => {
+    const region = practice.loop;
+    if (loadStatus !== 'ready' || !region) return;
+    const newId = crypto.randomUUID();
+    changeSavedLoops(saved => addSavedLoop(saved, region, newId));
+    setRenamingId(newId);
+  }, [loadStatus, practice.loop, changeSavedLoops]);
+
+  // Play and pause are left as they are: a playing Song carries on from the
+  // loop's start, a paused one waits there.
+  const pickLoop = useCallback((saved: SavedLoop) => {
+    commitLoop({ loop: { startSec: saved.startSec, endSec: saved.endSec }, loopEnabled: true });
+    seekToPosition(saved.startSec);
+    changeSavedLoops(current => pickSavedLoop(current, saved.id));
+  }, [commitLoop, seekToPosition, changeSavedLoops]);
+
+  const renameLoop = useCallback((loopId: string, name: string) => {
+    changeSavedLoops(saved => renameSavedLoop(saved, loopId, name));
+  }, [changeSavedLoops]);
 
   const changeStemGain = useCallback((role: Role, value: number) => {
     sessionRef.current?.transport.setGain(role, value);
@@ -428,13 +469,18 @@ export function Player() {
         setLoopEndFromPlayhead();
       } else if (e.key.toLowerCase() === 'l') {
         toggleLoop();
+      } else if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Saving focuses the name field before this key is done; without
+        // this the "s" would be typed into it.
+        e.preventDefault();
+        if (!e.repeat) saveLoop();
       } else if (e.key >= '1' && e.key <= '4') {
         toggleStemMuted(ROLES[Number(e.key) - 1]);
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusedLoopField, nudgeFromKeyboard, playing, play, pause, setLoopStartFromPlayhead, setLoopEndFromPlayhead, toggleLoop, toggleStemMuted]);
+  }, [focusedLoopField, nudgeFromKeyboard, playing, play, pause, setLoopStartFromPlayhead, setLoopEndFromPlayhead, toggleLoop, saveLoop, toggleStemMuted]);
 
   // Computed straight from duration — the half of the memory policy we
   // know exactly, before a byte of this Song is decoded (§4.5).
@@ -503,6 +549,16 @@ export function Player() {
               loop={practice.loop}
               loopEnabled={practice.loopEnabled}
               onChangeLoop={changeLoop}
+            />
+
+            <SavedLoopsPanel
+              savedLoops={savedLoops}
+              loop={practice.loop}
+              renamingId={renamingId}
+              onSave={saveLoop}
+              onPick={pickLoop}
+              onRename={renameLoop}
+              onRenamingChange={setRenamingId}
             />
 
             <p className="legend legend--sm stem-grid-legend">
