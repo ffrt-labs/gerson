@@ -88,7 +88,7 @@ test('drawing over an unsaved Loop region offers it back once the drag ends', as
   await expect(region(page)).toHaveText(/0:00\.10.*0:00\.(39|40)/);
   await expect(notice(page)).toHaveCount(0);
   await page.mouse.up();
-  await expect(notice(page)).toContainText('Loop replaced');
+  await expect(notice(page)).toContainText('Loop region replaced');
 
   // Back to how it was before the drag: looping was off. A change made
   // elsewhere in the meantime stays.
@@ -116,7 +116,7 @@ test('picking a Saved loop over an unsaved Loop region offers it back', async ({
 
   await row(page, 'Fill').click();
   await expect(region(page)).toHaveText(SEEDED);
-  await expect(notice(page)).toContainText('Loop replaced');
+  await expect(notice(page)).toContainText('Loop region replaced');
   await undo(page).click();
   await expect(region(page)).toHaveText(drawn, { useInnerText: true });
   await expect(row(page, 'Fill')).toHaveAttribute('aria-pressed', 'false');

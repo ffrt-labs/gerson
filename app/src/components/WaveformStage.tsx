@@ -30,6 +30,10 @@ export const STAGE_WAVEFORM_HEIGHT_PX = 316;
 export const STAGE_WAVEFORM_HEIGHT_COMPACT_PX = 96;
 export const STAGE_RULER_HEIGHT_PX = 26;
 // A Saved loop's bar: this tall, and never narrower. A finger needs more.
+// Both are under the hit-target floors in tokens.css (38px, and 44px on a
+// phone) on purpose: this is meant to be a thin row (#123), overlapping bars
+// stack, and every Saved loop can also be picked from its full-size row in
+// SavedLoopsPanel.
 const SAVED_LOOP_BAR_PX = 24;
 const SAVED_LOOP_BAR_COMPACT_PX = 32;
 

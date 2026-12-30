@@ -402,7 +402,7 @@ export function Player() {
   // that adjusts it. Losing a saved one is no loss, so nothing is offered.
   const offerReplacedLoop = useCallback(() => {
     if (!isUnsavedRegion(savedLoops, practice.loop)) return;
-    offerUndo('Loop replaced', {
+    offerUndo('Loop region replaced', {
       kind: 'replaced',
       loop: practice.loop,
       loopEnabled: practice.loopEnabled,
