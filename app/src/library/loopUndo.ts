@@ -11,12 +11,12 @@ import { sameRegion } from './savedLoops.ts';
 
 /** What Undo puts back. */
 export type LoopUndo =
-  | { kind: 'replaced'; loop: LoopRegion; loopEnabled: boolean; pickedId: string | null }
+  | { kind: 'replaced'; region: LoopRegion; loopEnabled: boolean; pickedId: string | null }
   // `regionWhenPicked` is the Loop region at the moment of deletion if this
   // was the picked Saved loop, and null if it was not.
-  | { kind: 'deleted'; saved: SavedLoop; index: number; regionWhenPicked: LoopRegion | null };
+  | { kind: 'deleted'; loop: SavedLoop; index: number; regionWhenPicked: LoopRegion | null };
 
 /** Whether replacing `region` would lose it: no Saved loop has its start and end. */
-export function isUnsavedRegion(saved: SavedLoops, region: LoopRegion | null): region is LoopRegion {
-  return region !== null && !saved.loops.some(loop => sameRegion(loop, region));
+export function isUnsavedRegion(savedLoops: SavedLoops, region: LoopRegion | null): region is LoopRegion {
+  return region !== null && !savedLoops.loops.some(loop => sameRegion(loop, region));
 }

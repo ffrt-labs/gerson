@@ -25,6 +25,15 @@ export const LOOP_STEP_SEC = 0.01;
 
 export type LoopDragMode = 'create' | 'resize-start' | 'resize-end' | 'move';
 
+// One step of a drag in the lane. 'create' draws a region from scratch, the
+// other gestures adjust the one there. A drag that moves has one 'start', any
+// number of 'move's and one 'end', which repeats the last region.
+export interface LoopDrag {
+  region: LoopRegion;
+  gesture: LoopDragMode;
+  step: 'start' | 'move' | 'end';
+}
+
 // Which gesture a mousedown in the lane starts, given where it landed
 // relative to the existing region's edges (§5.4: "its edges drag there;
 // dragging its middle moves it without resizing").

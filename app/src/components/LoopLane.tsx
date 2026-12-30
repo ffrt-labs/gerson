@@ -11,6 +11,7 @@ import {
   resizeEnd,
   moveRegion,
   clampRegionToDuration,
+  type LoopDrag,
   type LoopDragMode,
 } from '../waveform/loop.ts';
 
@@ -35,12 +36,7 @@ interface LoopLaneProps {
   widthPx: number;
   durationSec: number;
   dpr: number;
-  // The gesture tells a region drawn from scratch ('create') from an adjusted one.
-  onChangeLoop: (region: LoopRegion, gesture: LoopDragMode) => void;
-  // A drag has drawn a new region, rather than resized or moved this one.
-  // Called once, as the drag ends, on the handler from when it began: that
-  // one still knows the loop the drag replaced.
-  onLoopDrawn: () => void;
+  onDragRegion: (drag: LoopDrag) => void;
 }
 
 interface DragState {
@@ -54,7 +50,7 @@ interface DragState {
 // click-to-seek and drag-to-scrub, unambiguous, because it never sees this
 // component's drag handlers. The canvas draws the region fill; the two
 // handles are DOM children over it (see HANDLE_WIDTH_PX).
-export function LoopLane({ loop, loopEnabled, viewport, widthPx, durationSec, dpr, onChangeLoop, onLoopDrawn }: LoopLaneProps) {
+export function LoopLane({ loop, loopEnabled, viewport, widthPx, durationSec, dpr, onDragRegion }: LoopLaneProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const physicalWidth = Math.round(widthPx * dpr);
   const physicalHeight = Math.round(LOOP_LANE_HEIGHT_PX * dpr);
@@ -91,9 +87,8 @@ export function LoopLane({ loop, loopEnabled, viewport, widthPx, durationSec, dp
     // Nothing commits until the pointer actually moves — a plain click
     // (mousedown immediately followed by mouseup) never fires this, so it
     // stays a no-op rather than stamping a zero-length region.
-    let moved = false;
+    let last: LoopRegion | null = null;
     const handleMove = (moveEvent: MouseEvent) => {
-      moved = true;
       const currentSec = secondsAtX(moveEvent.clientX - rect.left, viewport, rect.width);
       let next: LoopRegion | null = null;
 
@@ -112,14 +107,17 @@ export function LoopLane({ loop, loopEnabled, viewport, widthPx, durationSec, dp
           break;
       }
 
-      if (next) onChangeLoop(clampRegionToDuration(next, durationSec), drag.mode);
+      if (!next) return;
+      const step = last ? 'move' : 'start';
+      last = clampRegionToDuration(next, durationSec);
+      onDragRegion({ region: last, gesture: drag.mode, step });
     };
 
     const handleUp = () => {
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
       dragRef.current = null;
-      if (moved && drag.mode === 'create') onLoopDrawn();
+      if (last) onDragRegion({ region: last, gesture: drag.mode, step: 'end' });
     };
 
     window.addEventListener('mousemove', handleMove);

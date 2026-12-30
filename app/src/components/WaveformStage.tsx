@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import type { LoopRegion, SavedLoop } from '../domain/types.ts';
+import type { LoopRegion, SavedLoop, SavedLoops } from '../domain/types.ts';
 import { useElementWidth } from '../hooks/useElementWidth.ts';
 import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio.ts';
 import { useCompactLayout } from '../hooks/useCompactLayout.ts';
@@ -21,7 +21,7 @@ import {
   minVisibleDurationSec,
 } from '../waveform/viewport.ts';
 import { secondsAtX, playheadX } from '../waveform/geometry.ts';
-import type { LoopDragMode } from '../waveform/loop.ts';
+import type { LoopDrag } from '../waveform/loop.ts';
 import { revealSavedLoop } from '../waveform/savedLoopBars.ts';
 
 export const STAGE_WAVEFORM_HEIGHT_PX = 316;
@@ -66,11 +66,10 @@ interface WaveformStageProps {
   onSeek: (seconds: number) => void;
   loop: LoopRegion | null;
   loopEnabled: boolean;
-  onChangeLoop: (region: LoopRegion, gesture: LoopDragMode) => void;
-  savedLoops: SavedLoop[];
+  onDragRegion: (drag: LoopDrag) => void;
+  savedLoops: SavedLoops;
   pickedLoopId: string | null;
   onPickLoop: (loop: SavedLoop) => void;
-  onLoopDrawn: () => void;
 }
 
 interface DragState {
@@ -101,11 +100,10 @@ export function WaveformStage({
   onSeek,
   loop,
   loopEnabled,
-  onChangeLoop,
+  onDragRegion,
   savedLoops,
   pickedLoopId,
   onPickLoop,
-  onLoopDrawn,
 }: WaveformStageProps) {
   const [containerRef, widthPx] = useElementWidth<HTMLDivElement>();
   const dpr = useDevicePixelRatio();
@@ -253,9 +251,9 @@ export function WaveformStage({
   };
 
   const savedLoopBarPx = compact ? SAVED_LOOP_BAR_COMPACT_PX : SAVED_LOOP_BAR_PX;
-  const revealLoop = useCallback((saved: SavedLoop) => {
+  const revealSaved = useCallback((savedLoop: SavedLoop) => {
     const minBarSec = widthPx > 0 ? (savedLoopBarPx / widthPx) * viewport.durationSec : 0;
-    const next = revealSavedLoop(viewport, saved, durationSec, minBarSec);
+    const next = revealSavedLoop(viewport, savedLoop, durationSec, minBarSec);
     if (next === viewport) return;
     setFollowing(false);
     setViewport(next);
@@ -305,14 +303,14 @@ export function WaveformStage({
 
       <div className="stage-well" ref={containerRef}>
         <SavedLoopBars
-          loops={savedLoops}
+          loops={savedLoops.loops}
           pickedId={pickedLoopId}
           viewport={viewport}
           widthPx={widthPx}
           durationSec={durationSec}
           barSizePx={savedLoopBarPx}
           onPick={onPickLoop}
-          onReveal={revealLoop}
+          onReveal={revealSaved}
         />
         <LoopLane
           loop={loop}
@@ -321,8 +319,7 @@ export function WaveformStage({
           widthPx={widthPx}
           durationSec={durationSec}
           dpr={dpr}
-          onChangeLoop={onChangeLoop}
-          onLoopDrawn={onLoopDrawn}
+          onDragRegion={onDragRegion}
         />
         <div
           className="stage-waveform"

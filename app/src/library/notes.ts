@@ -8,8 +8,8 @@ import type { SavedLoop, SavedLoops } from '../domain/types.ts';
 import { formatTimecode } from '../format/units.ts';
 import { patchSavedLoop, sortSavedLoops } from './savedLoops.ts';
 
-export function writeNote(saved: SavedLoops, id: string, note: string): SavedLoops {
-  return patchSavedLoop(saved, id, { note });
+export function writeNote(savedLoops: SavedLoops, id: string, note: string): SavedLoops {
+  return patchSavedLoop(savedLoops, id, { note });
 }
 
 /** Whether there is a Note to read: blank space alone doesn't count. */
@@ -18,8 +18,8 @@ export function hasNote(loop: SavedLoop): boolean {
 }
 
 /** Every Saved loop's name, times and Note, in listed order, under the Song's title. */
-export function notesText(title: string, saved: SavedLoops): string {
-  const entries = sortSavedLoops(saved.loops).map(loop => {
+export function notesText(title: string, savedLoops: SavedLoops): string {
+  const entries = sortSavedLoops(savedLoops.loops).map(loop => {
     const heading = `${loop.name} (${formatTimecode(loop.startSec)} to ${formatTimecode(loop.endSec)})`;
     return hasNote(loop) ? `${heading}\n${loop.note}` : heading;
   });
