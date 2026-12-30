@@ -280,7 +280,7 @@ export function Player() {
     persistPractice(next);
   }, [practice, persistPractice]);
 
-  const setLoopRegion = useCallback((region: LoopRegion, loopEnabled: boolean) => {
+  const setLoopRegion = useCallback((region: LoopRegion | null, loopEnabled: boolean) => {
     commitLoopRegion({ loop: region, loopEnabled });
   }, [commitLoopRegion]);
 
@@ -292,7 +292,7 @@ export function Player() {
     onSetRegion: setLoopRegion,
     onSeek: seekToPosition,
   });
-  const { show: showSavedLoops, save: saveRegion, unpick } = savedLoopActions;
+  const { show: showSavedLoops, save: saveRegion } = savedLoopActions;
   const pickedLoopId = picked?.id ?? null;
 
   useEffect(() => {
@@ -312,15 +312,6 @@ export function Player() {
   const toggleLooping = useCallback(() => {
     commitLoopRegion({ loopEnabled: !practice.loopEnabled });
   }, [commitLoopRegion, practice.loopEnabled]);
-
-  // Clearing leaves no Loop region at all, so it turns the toggle off too —
-  // leaving `loopEnabled` on with nothing to repeat would show an engaged
-  // Loop button governing nothing. An unsaved Loop region is lost here
-  // without an Undo; whether to offer one is still to be decided (#117).
-  const clearLoopRegion = useCallback(() => {
-    commitLoopRegion({ loop: null, loopEnabled: false });
-    unpick();
-  }, [commitLoopRegion, unpick]);
 
   // Set-loop-start/end from the playhead (§5.4's load-bearing precision
   // path) — placing an edge by ear rather than by eye. With no region yet,
@@ -434,17 +425,19 @@ export function Player() {
   //
   // Left/right go through nudgeFromKeyboard whether or not a readout has
   // focus; every other binding is ignored while focus sits in a text-entry
-  // control, so typing in a number field isn't hijacked.
+  // control, so typing in a number field isn't hijacked. A slider keeps focus
+  // after it is dragged but takes no text, so it only claims the arrows.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target;
-      const isTextEntry = target instanceof HTMLElement
-        && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+      const isSlider = target instanceof HTMLInputElement && target.type === 'range';
+      const isTextEntry = !isSlider
+        && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement);
 
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         // Inside a field, the arrows only mean "nudge" for the three loop
-        // readouts — anywhere else they belong to the caret.
-        if (isTextEntry && !focusedLoopField) return;
+        // readouts — anywhere else they belong to the caret or the slider.
+        if (isSlider || (isTextEntry && !focusedLoopField)) return;
         e.preventDefault();
         nudgeFromKeyboard(e.key === 'ArrowLeft' ? -LOOP_STEP_SEC : LOOP_STEP_SEC);
         return;
@@ -615,7 +608,7 @@ export function Player() {
           onClose={() => setPrecisionOpen(false)}
           onEditLoopField={editLoopField}
           onNudgeRegion={nudgeRegion}
-          onClearLoop={clearLoopRegion}
+          onClearLoop={savedLoopActions.clearRegion}
           onSetLoopStart={setLoopStartFromPlayhead}
           onSetLoopEnd={setLoopEndFromPlayhead}
           onSeek={seekToPosition}

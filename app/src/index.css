@@ -543,6 +543,13 @@
   border-color: transparent;
 }
 
+.saved-loop-picked-icon {
+  flex: none;
+  align-self: center;
+  font-size: 16px;
+  color: var(--loop);
+}
+
 /* A long name gives way before the "Note" beside it does. */
 .saved-loop-heading {
   display: flex;
