@@ -19,6 +19,8 @@ const routes = [
 if (import.meta.env.DEV) {
   const { PlaybackHarness } = await import('./dev/PlaybackHarness');
   routes.push({ path: '/dev/playback', element: <PlaybackHarness /> });
+  const { RecordingPrototype } = await import('./dev/RecordingPrototype');
+  routes.push({ path: '/dev/recording', element: <RecordingPrototype /> });
 }
 
 const router = createBrowserRouter(routes);
