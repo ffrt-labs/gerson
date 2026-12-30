@@ -31,6 +31,19 @@ A start and end point within a Song between which playback repeats indefinitely.
 Song. Not aligned to any beat grid, because Gerson has no notion of beats.
 _Avoid_: Loop points, selection, region, marker
 
+**Saved loop**:
+A named start and end point the user deliberately chose to keep against a Song, for returning to
+later, with at most one Note. A Song can have any number, and they may overlap. Distinct from the
+Loop region, which is only what is repeating now: picking a Saved loop sets the Loop region from it,
+and adjusting the Loop region leaves the Saved loop unchanged until the user updates it. Holds no
+tempo, levels or mutes, and is not part of the Practice state.
+_Avoid_: Bookmark, marker, cue, section, preset
+
+**Note**:
+The user's own free text about one Saved loop: tab, key, harmony, reminders. Never a musical note,
+and never interpreted by Gerson.
+_Avoid_: Comment, annotation, description
+
 **Stem**:
 One of the four isolated instrument recordings belonging to a Song. A Song always has exactly four,
 one per Role; a set that is not exactly these four is not a Song and cannot be opened.
