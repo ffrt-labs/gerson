@@ -6,9 +6,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { defaultPracticeState, type Song } from '../../domain/types.ts';
 import { deleteSong, renameSong, savePractice, updateSavedLoops } from '../engine.ts';
-import { addSavedLoop, renameSavedLoop, unpickSavedLoop } from '../savedLoops.ts';
+import { addSavedLoop, pickSavedLoop, renameSavedLoop, unpickSavedLoop } from '../savedLoops.ts';
 
 const songs = vi.hoisted(() => new Map<string, unknown>());
+// Everything the Song has been stored as: what a reload could find.
+const versions = vi.hoisted(() => [] as unknown[]);
 
 // Like IndexedDB, reads and writes resolve later and hand out copies.
 vi.mock('../../storage/db.ts', () => ({
@@ -19,6 +21,7 @@ vi.mock('../../storage/db.ts', () => ({
   putSong: async (song: { id: string }) => {
     await new Promise(resolve => setTimeout(resolve, 1));
     songs.set(song.id, structuredClone(song));
+    versions.push(structuredClone(song));
   },
   deleteSong: async (id: string) => {
     await new Promise(resolve => setTimeout(resolve, 1));
@@ -32,6 +35,7 @@ const stored = () => songs.get('s') as Song;
 
 beforeEach(() => {
   songs.clear();
+  versions.length = 0;
   // A Song from before Saved loops existed.
   songs.set('s', { id: 's', title: 'Song', practice: { ...defaultPracticeState(), loop: region } });
 });
@@ -47,6 +51,26 @@ describe('writes made close together', () => {
 
     expect(stored().practice.tempo).toBe(0.7);
     expect(stored().savedLoops?.loops).toEqual([{ id: 'a', name: 'Fill', ...region }]);
+  });
+
+  // Picking a Saved loop changes both. A page closed between the two would
+  // reopen with one loop's times and another one picked.
+  it('never stores half of what one action changed', async () => {
+    const other = { startSec: 3, endSec: 4 };
+    await updateSavedLoops('s', saved => addSavedLoop(addSavedLoop(saved, other, 'b'), region, 'a'));
+
+    // Even with an earlier write still under way.
+    const earlier = renameSong('s', 'New title');
+    await Promise.resolve();
+    await Promise.all([
+      earlier,
+      savePractice('s', { ...defaultPracticeState(), loop: other }),
+      updateSavedLoops('s', saved => pickSavedLoop(saved, 'b')),
+    ]);
+
+    const seen = (versions as Song[]).map(song => [song.practice.loop?.startSec, song.savedLoops?.pickedId]);
+    expect(seen.at(-1)).toEqual([3, 'b']);
+    expect(seen).not.toContainEqual([3, 'a']);
   });
 
   it('keeps a Saved loop when the Song is renamed at the same moment', async () => {
