@@ -34,12 +34,12 @@ test('save the Loop region, reopen the Song and pick it', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Mute' }).first()).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 
-  // Adjusting the Loop region leaves the Saved loop as it was, and it is no
-  // longer the one repeating. The button saves the adjusted region.
+  // Adjusting the Loop region leaves the Saved loop as it was, and picked
+  // (see saved-loops-adjust.spec.ts). The button saves the adjusted region.
   await page.getByRole('button', { name: 'Precision' }).click();
   await setLoopStart(page, '0.25');
   await expect(row(page, 'Slow \\[1\\] l')).toContainText('0:00.50');
-  await expect(row(page, 'Slow \\[1\\] l')).toHaveAttribute('aria-pressed', 'false');
+  await expect(row(page, 'Slow \\[1\\] l')).toHaveAttribute('aria-pressed', 'true');
   await saveLoop(page).click();
   await page.keyboard.press('Escape');
   await expect(rows(page)).toHaveText([/Loop 2.*0:00\.25/, /Slow \[1\] l.*0:00\.50/]);

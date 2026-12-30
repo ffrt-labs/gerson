@@ -2,10 +2,13 @@ import { describe, it, expect } from 'vitest';
 import {
   NO_SAVED_LOOPS,
   addSavedLoop,
+  differsFromSaved,
   pickSavedLoop,
   pickedSavedLoop,
   renameSavedLoop,
   sortSavedLoops,
+  unpickSavedLoop,
+  updateSavedLoop,
 } from '../savedLoops.ts';
 
 const verse = { startSec: 10, endSec: 14 };
@@ -66,8 +69,59 @@ describe('which Saved loop is picked', () => {
     expect(pickedSavedLoop(pickSavedLoop(saved, 'a'), verse)?.id).toBe('a');
   });
 
-  it('is none while the Loop region is cleared or somewhere else', () => {
+  it('is none while there is no Loop region', () => {
     expect(pickedSavedLoop(saved, null)).toBeNull();
-    expect(pickedSavedLoop(saved, { startSec: 4, endSec: 6.5 })).toBeNull();
+  });
+
+  it('stays the same one while the Loop region is adjusted', () => {
+    expect(pickedSavedLoop(saved, { startSec: 4, endSec: 6.5 })?.id).toBe('b');
+  });
+});
+
+describe('adjusting the Loop region after a pick', () => {
+  const [saved] = addSavedLoop(NO_SAVED_LOOPS, { startSec: 10.12345, endSec: 14 }, 'a').loops;
+
+  it('differs once either edge has moved by the smallest step', () => {
+    expect(differsFromSaved(saved, { startSec: 10.12345, endSec: 14 })).toBe(false);
+    expect(differsFromSaved(saved, { startSec: 10.13345, endSec: 14 })).toBe(true);
+    expect(differsFromSaved(saved, { startSec: 10.12345, endSec: 13.99 })).toBe(true);
+  });
+
+  it('no longer differs once the saved times are typed back in as they are shown', () => {
+    expect(differsFromSaved(saved, { startSec: 10.12, endSec: 14 })).toBe(false);
+  });
+
+  it('ignores the rounding error that nudging there and back leaves', () => {
+    // Either side of a half, so the two would round to different hundredths.
+    const [halfway] = addSavedLoop(NO_SAVED_LOOPS, { startSec: 1.125, endSec: 2 }, 'a').loops;
+
+    expect(differsFromSaved(halfway, { startSec: 1.1249999999999, endSec: 2.0000000000001 })).toBe(false);
+  });
+});
+
+describe('updating a Saved loop', () => {
+  const saved = renameSavedLoop(
+    addSavedLoop(addSavedLoop(NO_SAVED_LOOPS, verse, 'a'), fill, 'b'), 'a', 'Verse');
+
+  it('replaces its start and end, and nothing else', () => {
+    expect(updateSavedLoop(saved, 'a', { startSec: 11, endSec: 12 })).toEqual({
+      loops: [
+        { id: 'a', name: 'Verse', startSec: 11, endSec: 12 },
+        { id: 'b', name: 'Loop 2', startSec: 4, endSec: 6 },
+      ],
+      nextNumber: 3,
+      pickedId: 'b',
+    });
+  });
+});
+
+describe('un-picking', () => {
+  const saved = addSavedLoop(NO_SAVED_LOOPS, verse, 'a');
+
+  it('leaves no Saved loop picked, and keeps them all', () => {
+    const unpicked = unpickSavedLoop(saved);
+
+    expect(pickedSavedLoop(unpicked, verse)).toBeNull();
+    expect(unpicked.loops).toEqual(saved.loops);
   });
 });

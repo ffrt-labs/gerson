@@ -32,16 +32,40 @@ export function pickSavedLoop(saved: SavedLoops, id: string): SavedLoops {
   return { ...saved, pickedId: id };
 }
 
+/** For a Loop region that has nothing to do with the picked one any more. */
+export function unpickSavedLoop(saved: SavedLoops): SavedLoops {
+  return saved.pickedId === null ? saved : { ...saved, pickedId: null };
+}
+
+/** Moves one Saved loop to `region`. Its name and all else on it stay. */
+export function updateSavedLoop(saved: SavedLoops, id: string, region: LoopRegion): SavedLoops {
+  return {
+    ...saved,
+    loops: saved.loops.map(loop =>
+      loop.id === id ? { ...loop, startSec: region.startSec, endSec: region.endSec } : loop),
+  };
+}
+
 /**
- * The Saved loop the Loop region currently is, or null. The id alone is not
- * enough: the Loop region can be adjusted, redrawn or cleared after a pick,
- * and the Saved loop is then no longer what is repeating. The region alone
- * is not enough either, since two Saved loops may cover the same one.
+ * The Saved loop the user is working on, or null. It stays picked while the
+ * Loop region is adjusted, so the two may cover different times: see
+ * `differsFromSaved`.
  */
 export function pickedSavedLoop(saved: SavedLoops, region: LoopRegion | null): SavedLoop | null {
-  const picked = saved.loops.find(loop => loop.id === saved.pickedId);
-  if (!picked || !region) return null;
-  return picked.startSec === region.startSec && picked.endSec === region.endSec ? picked : null;
+  if (!region) return null;
+  return saved.loops.find(loop => loop.id === saved.pickedId) ?? null;
+}
+
+// Times are shown, and typed, in hundredths. Two that read the same count as
+// the same, or typing a dragged edge's own time back in would never match it.
+// The first check absorbs the rounding error that nudging leaves behind.
+function sameTime(a: number, b: number): boolean {
+  return Math.abs(a - b) < 1e-6 || Math.round(a * 100) === Math.round(b * 100);
+}
+
+/** Whether the Loop region has been adjusted away from `loop`. */
+export function differsFromSaved(loop: SavedLoop, region: LoopRegion): boolean {
+  return !sameTime(loop.startSec, region.startSec) || !sameTime(loop.endSec, region.endSec);
 }
 
 /** The order Saved loops are listed in: by start time, then by end time. */

@@ -400,6 +400,37 @@
   color: var(--text-tertiary);
 }
 
+/* Amber like the loop it is about, and quiet: a state, not a warning. */
+.adjusted-loop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--loop-border);
+}
+
+.adjusted-loop-text {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adjusted-loop-text strong {
+  font-weight: 500;
+  color: var(--loop);
+}
+
+.adjusted-loop-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+}
+
 /* A long list scrolls in place rather than pushing the Stems out of reach. */
 .saved-loops-list {
   display: grid;
@@ -950,6 +981,7 @@
 /* ── Precision drawer ────────────────────────────────────────────────── */
 
 .precision {
+  position: relative;
   flex: none;
   background: var(--surface-raised);
   border-top: 1px solid var(--border-raised);
@@ -992,6 +1024,23 @@
 
 .precision-hide {
   margin-left: auto;
+}
+
+/* In the header's free space, so its coming and going never moves the
+   controls the user is pressing. */
+.precision-adjusted {
+  position: absolute;
+  top: 0;
+  left: 140px;
+  right: 100px;
+  display: flex;
+  align-items: center;
+  height: 52px;
+}
+
+/* One line, however long the name: the header is no taller than that. */
+.precision-adjusted .adjusted-loop {
+  flex-wrap: nowrap;
 }
 
 .precision-groups {
@@ -1982,6 +2031,7 @@
     min-height: var(--tap-default);
   }
 
+  .adjusted-loop-actions .btn,
   .copy-notes-button {
     min-height: var(--tap-default);
   }
@@ -2110,6 +2160,21 @@
 
   .precision-groups {
     flex-direction: column;
+  }
+
+  /* No room in the header here: it sticks to the bottom of the screen. */
+  .precision-adjusted {
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    height: auto;
+    padding: var(--space-4) var(--space-6);
+    background: var(--surface-raised);
+    border-top: 1px solid var(--border-raised);
+  }
+
+  .precision-adjusted .adjusted-loop {
+    flex-wrap: wrap;
   }
 
   .precision-divider {

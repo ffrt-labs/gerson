@@ -35,7 +35,8 @@ interface LoopLaneProps {
   widthPx: number;
   durationSec: number;
   dpr: number;
-  onChangeLoop: (region: LoopRegion) => void;
+  // The gesture tells a region drawn from scratch ('create') from an adjusted one.
+  onChangeLoop: (region: LoopRegion, gesture: LoopDragMode) => void;
   // A drag has drawn a new region, rather than resized or moved this one.
   // Called once, as the drag ends, on the handler from when it began: that
   // one still knows the loop the drag replaced.
@@ -111,7 +112,7 @@ export function LoopLane({ loop, loopEnabled, viewport, widthPx, durationSec, dp
           break;
       }
 
-      if (next) onChangeLoop(clampRegionToDuration(next, durationSec));
+      if (next) onChangeLoop(clampRegionToDuration(next, durationSec), drag.mode);
     };
 
     const handleUp = () => {

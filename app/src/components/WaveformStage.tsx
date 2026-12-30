@@ -21,6 +21,7 @@ import {
   minVisibleDurationSec,
 } from '../waveform/viewport.ts';
 import { secondsAtX, playheadX } from '../waveform/geometry.ts';
+import type { LoopDragMode } from '../waveform/loop.ts';
 import { revealSavedLoop } from '../waveform/savedLoopBars.ts';
 
 export const STAGE_WAVEFORM_HEIGHT_PX = 316;
@@ -61,7 +62,7 @@ interface WaveformStageProps {
   onSeek: (seconds: number) => void;
   loop: LoopRegion | null;
   loopEnabled: boolean;
-  onChangeLoop: (region: LoopRegion) => void;
+  onChangeLoop: (region: LoopRegion, gesture: LoopDragMode) => void;
   savedLoops: SavedLoop[];
   pickedLoopId: string | null;
   onPickLoop: (loop: SavedLoop) => void;
