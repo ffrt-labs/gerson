@@ -389,33 +389,41 @@ export function Player() {
   // would floor at 20 Hz and visibly stutter against this 60 fps repaint.
   const lastPositionRef = useRef(0);
   useEffect(() => {
-    let frame: number;
-    const tick = () => {
+    const update = () => {
       const session = sessionRef.current;
-      if (session) {
-        const { transport, audioContext, durationSec } = session;
-        const at = audioContext.currentTime - audioContext.outputLatency;
-        // Checked before the position is read, so the frame that stops
-        // playback already shows the playhead parked at the end.
-        if (stopAtSongEnd(transport, at, durationSec)) setPlaying(false);
-        const next = transport.getPosition(at);
-        // Skip the re-render when the position hasn't moved (e.g. paused,
-        // where inputAt holds steady) — still evaluated every frame so a
-        // seek or rate change is picked up on the very next one. The finite
-        // check has to come first: `NaN !== NaN` is true, so a non-finite
-        // clock reading would invert this guard from "skip the update" into
-        // "update on every single frame, forever", since the value can never
-        // compare equal to itself. Dropping the frame keeps the last good
-        // position instead of latching a poison one into the whole tree.
-        if (Number.isFinite(next) && next !== lastPositionRef.current) {
-          lastPositionRef.current = next;
-          setPosition(next);
-        }
+      if (!session) return;
+      const { transport, audioContext, durationSec } = session;
+      const at = audioContext.currentTime - audioContext.outputLatency;
+      // Checked before the position is read, so the frame that stops
+      // playback already shows the playhead parked at the end.
+      if (stopAtSongEnd(transport, at, durationSec)) setPlaying(false);
+      const next = transport.getPosition(at);
+      // Skip the re-render when the position hasn't moved (e.g. paused,
+      // where inputAt holds steady) — still evaluated every frame so a
+      // seek or rate change is picked up on the very next one. The finite
+      // check has to come first: `NaN !== NaN` is true, so a non-finite
+      // clock reading would invert this guard from "skip the update" into
+      // "update on every single frame, forever", since the value can never
+      // compare equal to itself. Dropping the frame keeps the last good
+      // position instead of latching a poison one into the whole tree.
+      if (Number.isFinite(next) && next !== lastPositionRef.current) {
+        lastPositionRef.current = next;
+        setPosition(next);
       }
-      frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+
+    let frame = requestAnimationFrame(function tick() {
+      update();
+      frame = requestAnimationFrame(tick);
+    });
+    // A hidden tab gets no animation frames, but the sound goes on, so the
+    // end of the Song still has to be noticed. Browsers slow this timer down
+    // there; they don't stop it.
+    const timer = window.setInterval(update, 1000);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearInterval(timer);
+    };
   }, []);
 
   // Keyboard shortcuts (§5.4/§10.3) — set-from-playhead is load-bearing,
