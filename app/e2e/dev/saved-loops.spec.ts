@@ -76,16 +76,19 @@ test('S is listed with the other shortcuts', async ({ page }) => {
 
 test('the shortcuts work right after a slider is used, and the arrows still move it', async ({ page }) => {
   await openSeededSong(page, true);
-  const tempo = page.locator('.dock input[type="range"]').first();
-  await tempo.focus();
-  const before = Number(await tempo.inputValue());
-  await page.keyboard.press('ArrowRight');
-  expect(Number(await tempo.inputValue())).toBeGreaterThan(before);
-  // The arrows moved the slider alone, not the Loop region with it.
-  await expect(caption(page)).toHaveText(/0:00\.50.*0:01\.50/);
+  const sliders = page.getByRole('slider');
+  await expect(sliders).toHaveCount(6); // four Stem levels, Tempo and Volume
+  for (const [index, slider] of (await sliders.all()).entries()) {
+    await slider.focus();
+    const before = Number(await slider.inputValue());
+    await page.keyboard.press('ArrowLeft');
+    expect(Number(await slider.inputValue())).toBeLessThan(before);
+    // The arrows moved the slider alone, not the Loop region with it.
+    await expect(caption(page)).toHaveText(/0:00\.50.*0:01\.50/);
+    await page.keyboard.press('l');
+    await expect(loopToggle(page)).toHaveText(index % 2 === 0 ? /Loop$/ : /Loop on/);
+  }
 
-  await page.keyboard.press('l');
-  await expect(loopToggle(page)).toHaveText(/Loop$/);
   await page.keyboard.press('s');
   await expect(rows(page)).toHaveCount(1);
   await expect(nameField(page)).toHaveValue('Loop 1');
