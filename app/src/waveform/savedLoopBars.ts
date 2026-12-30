@@ -1,7 +1,7 @@
 /**
  * Where each Saved loop's bar goes in the row above the loop lane. Pure
  * viewport arithmetic in CSS pixels, like ruler.ts: SavedLoopBars renders
- * the result and owns its colours and heights.
+ * the result, WaveformStage sets the bars' size and index.css their colours.
  */
 
 import { sortSavedLoops } from '../library/savedLoops.ts';

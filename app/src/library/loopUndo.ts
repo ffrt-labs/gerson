@@ -1,6 +1,8 @@
 /**
- * The two ways a loop is lost, and what taking each back needs: deleting a
- * Saved loop, and replacing a Loop region that was never saved. The changes
+ * The two losses that offer an Undo, and what taking each back needs:
+ * deleting a Saved loop, and replacing a Loop region that was never saved.
+ * Clearing the loop also loses an unsaved Loop region, but offers no Undo;
+ * whether it should is still to be decided (#117). The changes
  * are pure `SavedLoops -> SavedLoops`, like those in savedLoops.ts.
  */
 

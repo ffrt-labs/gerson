@@ -81,7 +81,7 @@ export function Player() {
   const [savedLoops, setSavedLoops] = useState<SavedLoops>(NO_SAVED_LOOPS);
   // The Saved loop whose name field is open.
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  // The last loop lost, while it can still be taken back.
+  // The last deletion or replacement, while it can still be taken back.
   const [notice, setNotice] = useState<(NoticeContent & { undo: LoopUndo }) | null>(null);
 
   const [practice, setPractice] = useState<PracticeState>(defaultPracticeState());
@@ -312,8 +312,8 @@ export function Player() {
     void updateSavedLoops(song.id, change);
   }, [song]);
 
-  // The only handler the loop lane's drag calls — create, resize, and move
-  // all land here (§5.4). Force-enables looping: dragging in the lane is a
+  // Every step of a drag in the loop lane — create, resize, and move all
+  // land here (§5.4). Force-enables looping: dragging in the lane is a
   // clear signal of intent to loop, unlike typing an exact number into an
   // already-set-up region (the numeric edits below leave enabled alone).
   // Drawing starts a region of its own, so it also un-picks; resizing and
@@ -327,9 +327,10 @@ export function Player() {
     commitLoop({ loopEnabled: !practice.loopEnabled });
   }, [commitLoop, practice.loopEnabled]);
 
-  // Clearing is the one action that discards the region itself, so it turns
-  // the toggle off too — leaving `loopEnabled` on with nothing to repeat
-  // would show an engaged Loop button governing nothing.
+  // Clearing leaves no Loop region at all, so it turns the toggle off too —
+  // leaving `loopEnabled` on with nothing to repeat would show an engaged
+  // Loop button governing nothing. An unsaved Loop region is lost here
+  // without an Undo; whether to offer one is still to be decided (#117).
   const clearLoop = useCallback(() => {
     commitLoop({ loop: null, loopEnabled: false });
     changeSavedLoops(unpickSavedLoop);

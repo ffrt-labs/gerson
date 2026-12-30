@@ -47,7 +47,8 @@ export interface SavedLoops {
   loops: SavedLoop[];      // in the order they were saved, not the order they are listed
   nextNumber: number;      // for the next automatic name; only ever counts up
   pickedId: string | null; // the last one picked or saved; kept while the loop region
-                           // is adjusted, null once it is redrawn or cleared
+                           // is adjusted, null once that is redrawn or cleared, or
+                           // the saved loop is deleted
 }
 
 export interface Song {
