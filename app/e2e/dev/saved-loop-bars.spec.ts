@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { SavedLoop } from '../../src/domain/types.ts';
+import { caption, dragLane, row, timecode } from './playerPage.ts';
 import { openSeededSong } from './seedSong.ts';
 
 // The Saved loops as bars above the loop lane. The seeded Song is too short to
@@ -11,11 +12,7 @@ const SONG_SEC = 60;
 const bars = (page: Page) => page.getByRole('group', { name: 'Saved loops on the timeline' });
 const bar = (page: Page, name: string) => bars(page).getByRole('button', { name: new RegExp(`^${name},`) });
 const nameOn = (page: Page, name: string) => bars(page).getByText(name, { exact: true });
-const panel = (page: Page) => page.getByRole('region', { name: 'Saved loops' });
-const row = (page: Page, name: string) => panel(page).getByRole('button', { name: new RegExp(`^${name} `) });
 const lane = (page: Page) => page.locator('.loop-lane');
-const caption = (page: Page) => page.locator('.stage-caption-values');
-const timecode = (page: Page) => page.locator('.dock-timecode-now');
 
 type Saved = [name: string, startSec: number, endSec: number];
 
@@ -36,15 +33,6 @@ async function box(locator: Locator) {
   const found = await locator.boundingBox();
   if (!found) throw new Error('not on the page');
   return found;
-}
-
-// Drags across the loop lane, between two fractions of its width.
-async function dragLane(page: Page, from: number, to: number) {
-  const { x, y, width, height } = await box(lane(page));
-  await page.mouse.move(x + from * width, y + height / 2);
-  await page.mouse.down();
-  await page.mouse.move(x + to * width, y + height / 2, { steps: 5 });
-  await page.mouse.up();
 }
 
 async function zoomInOn(page: Page, name: string) {
@@ -88,11 +76,11 @@ test('bars cannot be dragged, and the loop lane still draws, resizes and moves',
   await expect(caption(page)).toHaveCount(0);
   await expect(timecode(page)).toHaveText('0:00.00');
 
-  await dragLane(page, 0.5, 0.75);
+  await dragLane(page, 30, 45, { songSec: SONG_SEC });
   await expect(caption(page)).toHaveText(/0:(29\.9|30\.0)\d.*0:(44\.9|45\.0)\d/);
-  await dragLane(page, 0.75, 0.8);
+  await dragLane(page, 45, 48, { songSec: SONG_SEC });
   await expect(caption(page)).toHaveText(/0:(29\.9|30\.0)\d.*0:(47\.9|48\.0)\d/);
-  await dragLane(page, 0.6, 0.5);
+  await dragLane(page, 36, 30, { songSec: SONG_SEC });
   await expect(caption(page)).toHaveText(/0:(23\.9|24\.0)\d.*0:(41\.9|42\.0)\d/);
   expect(await box(bar(page, 'Intro'))).toEqual(before);
 });
@@ -178,7 +166,7 @@ test('the row appears with the first Saved loop and keeps up with changes', asyn
   const wellTop = (await box(page.locator('.stage-well'))).y;
   expect((await box(lane(page))).y - wellTop).toBeLessThanOrEqual(1);
 
-  await dragLane(page, 0.2, 0.6);
+  await dragLane(page, 12, 36, { songSec: SONG_SEC });
   await page.keyboard.press('s');
   await expect(bar(page, 'Loop 1')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.type('Solo');

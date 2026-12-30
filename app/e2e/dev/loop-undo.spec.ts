@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { caption, dragLane, loopToggle, panel, row, rows, saveLoop } from './playerPage.ts';
 import { openSeededSong } from './seedSong.ts';
 
 // Deleting a Saved loop, and the notice that takes back a lost one. The
@@ -7,38 +8,9 @@ import { openSeededSong } from './seedSong.ts';
 
 const SEEDED = /0:00\.50.*0:01\.50/;
 
-const panel = (page: Page) => page.getByRole('region', { name: 'Saved loops' });
-const row = (page: Page, name: string) => panel(page).getByRole('button', { name: new RegExp(`^${name} `) });
-const rows = (page: Page) => panel(page).getByRole('listitem');
 const deleteButton = (page: Page, name: string) => page.getByRole('button', { name: `Delete ${name}` });
-const loopToggle = (page: Page) => page.getByRole('button', { name: /^Loop( on)?$/ });
-const region = (page: Page) => page.locator('.stage-caption-values');
 const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'Undo' });
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo' });
-
-async function saveLoop(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Save loop' }).click();
-  await page.keyboard.type(name);
-  await page.keyboard.press('Enter');
-}
-
-// The view never zooms in past one peak (256 samples) per pixel, and this Song
-// is short enough to open at that limit.
-const PX_PER_SEC = 44100 / 256;
-
-// Presses at one time in the loop lane and leaves the button down at another.
-async function dragLane(page: Page, fromSec: number, toSec: number) {
-  const box = (await page.locator('.loop-lane').boundingBox())!;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(box.x + fromSec * PX_PER_SEC, y);
-  await page.mouse.down();
-  await page.mouse.move(box.x + toSec * PX_PER_SEC, y, { steps: 8 });
-}
-
-async function drag(page: Page, fromSec: number, toSec: number) {
-  await dragLane(page, fromSec, toSec);
-  await page.mouse.up();
-}
 
 test('deleting the picked Saved loop keeps its region looping, and Undo picks it again', async ({ page }) => {
   await openSeededSong(page, true);
@@ -50,7 +22,7 @@ test('deleting the picked Saved loop keeps its region looping, and Undo picks it
   await expect(rows(page)).toHaveText([/Twin/]);
   await expect(row(page, 'Twin')).toHaveAttribute('aria-pressed', 'false');
   await expect(notice(page)).toContainText('Deleted “Fill”');
-  await expect(region(page)).toHaveText(SEEDED);
+  await expect(caption(page)).toHaveText(SEEDED);
   await expect(loopToggle(page)).toHaveText(/Loop on/);
 
   await undo(page).click();
@@ -71,12 +43,12 @@ test('Undo of a deletion leaves a Loop region changed since as it is', async ({ 
   await saveLoop(page, 'Fill');
   await deleteButton(page, 'Fill').click();
   await page.keyboard.press('ArrowLeft');
-  await expect(region(page)).toHaveText(/0:00\.49/);
+  await expect(caption(page)).toHaveText(/0:00\.49/);
 
   await undo(page).click();
   await expect(row(page, 'Fill')).toContainText('0:00.50');
   await expect(row(page, 'Fill')).toHaveAttribute('aria-pressed', 'false');
-  await expect(region(page)).toHaveText(/0:00\.49/);
+  await expect(caption(page)).toHaveText(/0:00\.49/);
 });
 
 test('drawing over an unsaved Loop region offers it back once the drag ends', async ({ page }) => {
@@ -84,8 +56,8 @@ test('drawing over an unsaved Loop region offers it back once the drag ends', as
   await loopToggle(page).click();
   await expect(loopToggle(page)).toHaveText(/Loop$/);
 
-  await dragLane(page, 0.1, 0.4);
-  await expect(region(page)).toHaveText(/0:00\.10.*0:00\.(39|40)/);
+  await dragLane(page, 0.1, 0.4, { release: false });
+  await expect(caption(page)).toHaveText(/0:00\.10.*0:00\.(39|40)/);
   await expect(notice(page)).toHaveCount(0);
   await page.mouse.up();
   await expect(notice(page)).toContainText('Loop region replaced');
@@ -94,12 +66,12 @@ test('drawing over an unsaved Loop region offers it back once the drag ends', as
   // elsewhere in the meantime stays.
   await page.getByRole('button', { name: 'Mute' }).first().click();
   await undo(page).click();
-  await expect(region(page)).toHaveText(SEEDED);
+  await expect(caption(page)).toHaveText(SEEDED);
   await expect(loopToggle(page)).toHaveText(/Loop$/);
   await expect(page.getByRole('button', { name: 'Mute' }).first()).toHaveAttribute('aria-pressed', 'true');
 
   await page.reload();
-  await expect(region(page)).toHaveText(SEEDED);
+  await expect(caption(page)).toHaveText(SEEDED);
 });
 
 test('picking a Saved loop over an unsaved Loop region offers it back', async ({ page }) => {
@@ -109,23 +81,23 @@ test('picking a Saved loop over an unsaved Loop region offers it back', async ({
 
   // Both are saved, so nothing is lost by picking or by drawing.
   await row(page, 'Fill').click();
-  await drag(page, 0.1, 0.4);
-  await expect(region(page)).not.toHaveText(SEEDED);
+  await dragLane(page, 0.1, 0.4);
+  await expect(caption(page)).not.toHaveText(SEEDED);
   await expect(notice(page)).toHaveCount(0);
-  const drawn = await region(page).innerText();
+  const drawn = await caption(page).innerText();
 
   await row(page, 'Fill').click();
-  await expect(region(page)).toHaveText(SEEDED);
+  await expect(caption(page)).toHaveText(SEEDED);
   await expect(notice(page)).toContainText('Loop region replaced');
   await undo(page).click();
-  await expect(region(page)).toHaveText(drawn, { useInnerText: true });
+  await expect(caption(page)).toHaveText(drawn, { useInnerText: true });
   await expect(row(page, 'Fill')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a saved Loop region typed back in as it is shown is not lost', async ({ page }) => {
   await openSeededSong(page, true);
   await saveLoop(page, 'Fill');
-  await drag(page, 0.1234, 0.4);
+  await dragLane(page, 0.1234, 0.4);
   await saveLoop(page, 'Dragged');
   await page.getByRole('button', { name: 'Precision' }).click();
   const start = page.getByLabel('Loop start in seconds');
@@ -134,19 +106,19 @@ test('a saved Loop region typed back in as it is shown is not lost', async ({ pa
   await start.fill(shown);
 
   await row(page, 'Fill').click();
-  await expect(region(page)).toHaveText(SEEDED);
+  await expect(caption(page)).toHaveText(SEEDED);
   await expect(notice(page)).toHaveCount(0);
 });
 
 test('resizing, moving and nudging an unsaved Loop region is no replacement', async ({ page }) => {
   await openSeededSong(page, true);
-  await drag(page, 0.5, 0.8); // its start edge
-  await expect(region(page)).toHaveText(/0:00\.(79|80).*0:01\.50/);
-  await drag(page, 1.1, 0.9); // its middle
-  await expect(region(page)).toHaveText(/0:00\.(59|60).*0:01\.(29|30)/);
-  const moved = await region(page).innerText();
+  await dragLane(page, 0.5, 0.8); // its start edge
+  await expect(caption(page)).toHaveText(/0:00\.(79|80).*0:01\.50/);
+  await dragLane(page, 1.1, 0.9); // its middle
+  await expect(caption(page)).toHaveText(/0:00\.(59|60).*0:01\.(29|30)/);
+  const moved = await caption(page).innerText();
   await page.keyboard.press('ArrowRight');
-  await expect(region(page)).not.toHaveText(moved, { useInnerText: true });
+  await expect(caption(page)).not.toHaveText(moved, { useInnerText: true });
   await expect(notice(page)).toHaveCount(0);
 });
 

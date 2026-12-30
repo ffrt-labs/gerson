@@ -1,26 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
+import { differs, loopEnd, loopStart, loopToggle, nameField, row, rows, saveButton, saveLoop, timecode } from './playerPage.ts';
 import { openSeededSong, storedSong } from './seedSong.ts';
 
 // Saved loops in the real Player. The seeded Song predates them: it has a
 // Loop region from 0.5 s to its end (1.5 s) and no Saved loops.
 
-const panel = (page: Page) => page.getByRole('region', { name: 'Saved loops' });
-const row = (page: Page, name: string) => panel(page).getByRole('button', { name: new RegExp(`^${name} `) });
-const rows = (page: Page) => panel(page).getByRole('listitem');
-const saveLoop = (page: Page) => page.getByRole('button', { name: 'Save loop' });
-const nameField = (page: Page) => panel(page).getByRole('textbox');
-const loopToggle = (page: Page) => page.getByRole('button', { name: /^Loop( on)?$/ });
-const timecode = (page: Page) => page.locator('.dock-timecode-now');
-
 const storedNames = async (page: Page) => (await storedSong(page)).savedLoops?.loops.map(loop => loop.name);
-
-async function setLoopStart(page: Page, seconds: string) {
-  await page.getByLabel('Loop start in seconds').fill(seconds);
-}
 
 test('save the Loop region, reopen the Song and pick it', async ({ page }) => {
   await openSeededSong(page, true);
-  await expect(saveLoop(page)).toBeEnabled();
+  await expect(saveButton(page)).toBeEnabled();
   await expect(rows(page)).toHaveCount(0);
 
   // S saves at once, with the automatic name ready to type over. The name is
@@ -39,11 +28,10 @@ test('save the Loop region, reopen the Song and pick it', async ({ page }) => {
   // Adjusting the Loop region leaves the Saved loop as it was, and picked
   // (see saved-loops-adjust.spec.ts). The button saves the adjusted region.
   await page.getByRole('button', { name: 'Precision' }).click();
-  await setLoopStart(page, '0.25');
+  await loopStart(page).fill('0.25');
   await expect(row(page, 'Slow \\[1\\] l')).toContainText('0:00.50');
   await expect(row(page, 'Slow \\[1\\] l')).toHaveAttribute('aria-pressed', 'true');
-  await saveLoop(page).click();
-  await page.keyboard.press('Escape');
+  await saveLoop(page);
   await expect(rows(page)).toHaveText([/Loop 2.*0:00\.25/, /Slow \[1\] l.*0:00\.50/]);
 
   // Closed and reopened: both are there, and so is which one is picked.
@@ -72,7 +60,7 @@ test('save the Loop region, reopen the Song and pick it', async ({ page }) => {
   // Clearing takes only the Loop region, and leaves nothing to save.
   await page.getByRole('button', { name: 'Precision' }).click();
   await page.getByRole('button', { name: 'Clear the loop' }).click();
-  await expect(saveLoop(page)).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
   await page.keyboard.press('s');
   await expect(nameField(page)).toHaveCount(0);
   await expect(rows(page)).toHaveCount(2);
@@ -80,8 +68,7 @@ test('save the Loop region, reopen the Song and pick it', async ({ page }) => {
 
 test('a Saved loop can be renamed later', async ({ page }) => {
   await openSeededSong(page, true);
-  await saveLoop(page).click();
-  await page.keyboard.press('Escape');
+  await saveLoop(page);
 
   await page.getByRole('button', { name: 'Rename Loop 1' }).click();
   await page.keyboard.type('Bridge fill');
@@ -95,8 +82,7 @@ test('a Saved loop can be renamed later', async ({ page }) => {
 
 // The hit targets a design floor applies to, and the ring every control has.
 async function expectNameField(page: Page, minHeightPx: number) {
-  await saveLoop(page).click();
-  await page.keyboard.press('Escape');
+  await saveLoop(page);
   const before = (await rows(page).boundingBox())!;
   await page.getByRole('button', { name: 'Rename Loop 1' }).click();
   expect((await nameField(page).boundingBox())!.height).toBeGreaterThanOrEqual(minHeightPx);
@@ -136,7 +122,7 @@ test.describe('a name typed without Enter', () => {
     await openSeededSong(page, true);
     await page.getByRole('link', { name: 'Back to the library' }).click();
     await page.getByRole('button', { name: 'Open Song end' }).click();
-    await saveLoop(page).click();
+    await saveButton(page).click();
     await expect.poll(() => storedNames(page)).toEqual(['Loop 1']);
   }
 
@@ -166,9 +152,8 @@ test.describe('a name typed without Enter', () => {
 test('switching to Mono keeps the Saved loops and the Loop region as they are now', async ({ page }) => {
   await openSeededSong(page, true);
   await page.getByRole('button', { name: 'Precision' }).click();
-  await setLoopStart(page, '0.25');
-  await saveLoop(page).click();
-  await page.keyboard.press('Escape');
+  await loopStart(page).fill('0.25');
+  await saveLoop(page);
 
   await page.getByRole('switch', { name: 'Mono' }).click();
   // The playhead moves to the loop start once the Song has reloaded.
@@ -204,21 +189,19 @@ test.describe('while switching to Mono reloads the Song', () => {
 
   test('a Saved loop picked meanwhile stays the Loop region', async ({ page }) => {
     await openSeededSong(page, true);
-    await saveLoop(page).click();
-    await page.keyboard.press('Escape');
+    await saveLoop(page);
     await page.getByRole('button', { name: 'Precision' }).click();
-    await setLoopStart(page, '0.25');
-    await saveLoop(page).click();
-    await page.keyboard.press('Escape');
+    await loopStart(page).fill('0.25');
+    await saveLoop(page);
 
     const release = await holdMonoReload(page);
     await row(page, 'Loop 1').click();
     await release();
 
     await expect(timecode(page)).toHaveText('0:00.50');
-    await expect(page.getByLabel('Loop start in seconds')).toHaveValue('0.50');
+    await expect(loopStart(page)).toHaveValue('0.50');
     await expect(row(page, 'Loop 1')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByText(/^Loop region differs from/)).toHaveCount(0);
+    await expect(differs(page)).toHaveCount(0);
   });
 
   test('every other change made meanwhile stays, and is what plays', async ({ page }) => {
@@ -231,7 +214,7 @@ test.describe('while switching to Mono reloads the Song', () => {
 
     const release = await holdMonoReload(page);
     await loopToggle(page).click();
-    await page.getByLabel('Loop end in seconds').fill('0.75');
+    await loopEnd(page).fill('0.75');
     await tempo.fill('0.7');
     await level.fill('0.4');
     await mute.click();
@@ -239,7 +222,7 @@ test.describe('while switching to Mono reloads the Song', () => {
 
     await expect(timecode(page)).toHaveText('0:00.50');
     await expect(loopToggle(page)).toHaveText(/Loop on/);
-    await expect(page.getByLabel('Loop end in seconds')).toHaveValue('0.75');
+    await expect(loopEnd(page)).toHaveValue('0.75');
     await expect(tempo).toHaveValue('0.7');
     await expect(level).toHaveValue('0.4');
     await expect(mute).toHaveAttribute('aria-pressed', 'true');
@@ -275,7 +258,7 @@ test.describe('on a phone', () => {
 
   test('Saved loops can be saved and picked', async ({ page }) => {
     await openSeededSong(page, true);
-    await saveLoop(page).tap();
+    await saveButton(page).tap();
     await nameField(page).fill('Fill');
     await nameField(page).press('Enter');
     await loopToggle(page).tap();

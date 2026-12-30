@@ -1,11 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loopStart, panel, row, saveButton, saveLoop } from './playerPage.ts';
 import { openSeededSong } from './seedSong.ts';
 
 // Notes on Saved loops in the real Player. The seeded Song has a Loop region
 // from 0.5 s to its end (1.5 s) and no Saved loops.
 
-const panel = (page: Page) => page.getByRole('region', { name: 'Saved loops' });
-const row = (page: Page, name: string) => panel(page).getByRole('button', { name: new RegExp(`^${name} `) });
 const note = (page: Page, name: string) => page.getByRole('textbox', { name: `Note on ${name}` });
 const copyNotes = (page: Page) => page.getByRole('button', { name: 'Copy all notes' });
 
@@ -16,15 +15,10 @@ async function openWithTwoLoops(page: Page) {
   await openSeededSong(page, true);
   await saveLoop(page);
   await page.getByRole('button', { name: 'Precision' }).click();
-  await page.getByLabel('Loop start in seconds').fill('0.25');
+  await loopStart(page).fill('0.25');
   await saveLoop(page);
   await page.getByRole('button', { name: 'Precision' }).click();
   await expect(row(page, 'Loop 2')).toHaveAttribute('aria-pressed', 'true');
-}
-
-async function saveLoop(page: Page) {
-  await page.getByRole('button', { name: 'Save loop' }).click();
-  await page.keyboard.press('Escape');
 }
 
 test('each Saved loop opens its own Note, stored exactly as typed', async ({ page }) => {
@@ -51,7 +45,7 @@ test('the Note stays open while the Loop region is adjusted', async ({ page }) =
   await saveLoop(page);
   await note(page, 'Loop 1').fill('Am');
   await page.getByRole('button', { name: 'Precision' }).click();
-  await page.getByLabel('Loop start in seconds').fill('0.25');
+  await loopStart(page).fill('0.25');
   await expect(note(page, 'Loop 1')).toHaveValue('Am');
 });
 
@@ -182,7 +176,7 @@ test.describe('on a phone', () => {
 
   test('a Note can be read and edited', async ({ page }) => {
     await openSeededSong(page, true);
-    await page.getByRole('button', { name: 'Save loop' }).tap();
+    await saveButton(page).tap();
     await page.keyboard.press('Enter');
     await note(page, 'Loop 1').tap();
     await page.keyboard.type('Am\nG');

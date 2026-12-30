@@ -1,42 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
+import { differs, dragLane, loopEnd, loopStart, nameField, panel, row, rows, saveLoop, timecode } from './playerPage.ts';
 import { openSeededSong } from './seedSong.ts';
 
 // Adjusting the Loop region after picking a Saved loop, in the real Player.
 // The seeded Song is 1.5 s long, with a Loop region from 0.5 s to its end;
 // each test starts with 0.5 s to 1 s saved as "Fill" and picked.
 
-const panel = (page: Page) => page.getByRole('region', { name: 'Saved loops' });
-const row = (page: Page, name: string) => panel(page).getByRole('button', { name: new RegExp(`^${name} `) });
-const rows = (page: Page) => panel(page).getByRole('listitem');
-const differs = (page: Page) => page.getByText(/^Loop region differs from/);
 const updateButton = (page: Page) => page.getByRole('button', { name: 'Update' });
 const saveAsNewButton = (page: Page) => page.getByRole('button', { name: 'Save as new' });
-const loopStart = (page: Page) => page.getByLabel('Loop start in seconds');
-const loopEnd = (page: Page) => page.getByLabel('Loop end in seconds');
 const later = (page: Page) => page.getByRole('button', { name: 'Move the loop region later by 0.10 seconds' });
-
-// Drags in the lane between two times. The A and B handles, at 0.5 s and 1 s
-// before the drag, give the scale: the lane is wider than so short a Song.
-async function dragLane(page: Page, fromSec: number, toSec: number) {
-  await page.locator('.loop-lane').scrollIntoViewIfNeeded();
-  const [a, b] = await Promise.all(['A', 'B'].map(async letter => {
-    const box = (await page.locator('.loop-lane-handle', { hasText: letter }).boundingBox())!;
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  }));
-  const xAt = (seconds: number) => a.x + (seconds - 0.5) * 2 * (b.x - a.x);
-  await page.mouse.move(xAt(fromSec), a.y);
-  await page.mouse.down();
-  await page.mouse.move(xAt(toSec), a.y, { steps: 4 });
-  await page.mouse.up();
-}
 
 test.beforeEach(async ({ page }) => {
   await openSeededSong(page, true);
   await page.getByRole('button', { name: 'Precision' }).click();
   await loopEnd(page).fill('1');
-  await page.getByRole('button', { name: 'Save loop' }).click();
-  await page.keyboard.type('Fill');
-  await page.keyboard.press('Enter');
+  await saveLoop(page, 'Fill');
   await expect(row(page, 'Fill')).toHaveAttribute('aria-pressed', 'true');
   await expect(differs(page)).toHaveCount(0);
 });
@@ -55,7 +33,7 @@ for (const [name, adjust] of adjustments) {
     // Somewhere other than the loop start, for the playhead case.
     await page.getByLabel('Jump to, in seconds').fill('0.7');
     await page.getByRole('button', { name: 'Go', exact: true }).click();
-    await expect(page.locator('.dock-timecode-now')).toHaveText('0:00.70');
+    await expect(timecode(page)).toHaveText('0:00.70');
 
     await adjust(page);
     await expect(differs(page)).toContainText('Fill');
@@ -106,7 +84,7 @@ for (const [name, saveAsNew] of waysToSaveAsNew) {
     await later(page).click();
     await expect(differs(page)).toBeVisible();
     await saveAsNew(page);
-    await expect(panel(page).getByRole('textbox')).toHaveValue('Loop 2');
+    await expect(nameField(page)).toHaveValue('Loop 2');
     await page.keyboard.press('Enter');
 
     await expect(rows(page)).toHaveText([/Fill.*0:00\.50.*0:01\.00/, /Loop 2.*0:00\.60.*0:01\.10/]);
@@ -132,7 +110,6 @@ test('drawing on an empty part of the lane un-picks the Saved loop', async ({ pa
 test('undoing a drawn Loop region brings back the adjusted one, still picked', async ({ page }) => {
   await later(page).click();
   await page.getByRole('button', { name: 'Hide' }).click();
-  // Scaled by the handles, which are now at 0.6 s and 1.1 s.
   await dragLane(page, 0.1, 0.3);
   await expect(row(page, 'Fill')).toHaveAttribute('aria-pressed', 'false');
   await expect(differs(page)).toHaveCount(0);
@@ -193,7 +170,7 @@ test.describe('on a phone', () => {
     await later(page).tap();
     await saveAsNewButton(page).tap();
     await expect(hide).toHaveCount(0);
-    await expect(panel(page).getByRole('textbox')).toBeInViewport({ ratio: 1 });
+    await expect(nameField(page)).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Enter');
     await expect(rows(page)).toHaveText([/Fill.*0:00\.60/, /Loop 2.*0:00\.70/]);
 
